@@ -24,6 +24,8 @@
 
 ⭐ **Find it useful? [Star it on GitHub](https://github.com/intbot/ng2-pdfjs-viewer)** — it helps more Angular developers discover it.
 
+📧 **Stuck, or have a question?** Email me at [codehippie1@gmail.com](mailto:codehippie1@gmail.com?subject=ng2-pdfjs-viewer). I read every message.
+
 </div>
 
 ---

@@ -157,6 +157,10 @@ const config: Config = {
               href: 'https://stackoverflow.com/questions/tagged/ng2-pdfjs-viewer',
             },
             {
+              label: 'Email the maintainer',
+              href: 'mailto:codehippie1@gmail.com?subject=ng2-pdfjs-viewer',
+            },
+            {
               label: 'Submit your project',
               to: '/showcase/submit',
             },

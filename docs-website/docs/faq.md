@@ -794,6 +794,7 @@ http {
 
 - 🐛 [Report Issues](https://github.com/intbot/ng2-pdfjs-viewer/issues)
 - 💬 [GitHub Discussions](https://github.com/intbot/ng2-pdfjs-viewer/discussions)
+- 📧 [Email the maintainer](mailto:codehippie1@gmail.com?subject=ng2-pdfjs-viewer)
 - 📖 [Full Documentation](./intro)
 - 🎯 [Live Demo](https://demo.angularpdf.com/)
 - 📚 [PDF.js Documentation](https://mozilla.github.io/pdf.js/)

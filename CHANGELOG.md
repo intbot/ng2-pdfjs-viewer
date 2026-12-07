@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [26.6.1] - 2026-12-07
+
+No code changes. The component and the bundled PDF.js 6.5.438 are the same as 26.6.0.
+
+### Changed
+- The README on npm is brought up to date: it has the current banner text and a line inviting
+  questions by email (codehippie1@gmail.com). The docs site and the demo link to the same address.
+
 ## [26.6.0] - 2026-11-18
 
 Bundled PDF.js: **6.5.438** (from 6.4.299).

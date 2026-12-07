@@ -216,6 +216,7 @@ it('should display PDF correctly', () => {
 
 ### Community Support
 - 💬 [**GitHub Discussions**](https://github.com/intbot/ng2-pdfjs-viewer/discussions) - Ask questions
+- 📧 [**Email**](mailto:codehippie1@gmail.com?subject=ng2-pdfjs-viewer) - Ask the maintainer directly
 - 🐛 [**GitHub Issues**](https://github.com/intbot/ng2-pdfjs-viewer/issues) - Report migration issues
 - 📖 [**Documentation**](../intro) - Complete documentation
 

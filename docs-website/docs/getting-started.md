@@ -158,4 +158,5 @@ types {
 
 - 🐛 [**Report Issues**](https://github.com/intbot/ng2-pdfjs-viewer/issues)
 - 💬 [**Ask Questions**](https://github.com/intbot/ng2-pdfjs-viewer/discussions)
+- 📧 [**Email the maintainer**](mailto:codehippie1@gmail.com?subject=ng2-pdfjs-viewer)
 - 🎯 [**Live Demo**](https://demo.angularpdf.com/)

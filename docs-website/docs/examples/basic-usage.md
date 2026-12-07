@@ -766,4 +766,5 @@ Ready for more advanced usage?
 
 - 🎯 [**Live Demo**](https://demo.angularpdf.com/) - See examples in action
 - 💬 [**Discussions**](https://github.com/intbot/ng2-pdfjs-viewer/discussions) - Ask questions
+- 📧 [**Email**](mailto:codehippie1@gmail.com?subject=ng2-pdfjs-viewer) - Ask the maintainer directly
 - 🐛 [**Issues**](https://github.com/intbot/ng2-pdfjs-viewer/issues) - Report problems
