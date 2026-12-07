@@ -4,6 +4,8 @@ This page highlights what's new. The full, version-by-version record (including 
 
 ## Latest release
 
+**26.6.1** is a documentation release: the README on npm is brought up to date and now invites questions by email. The code is the same as 26.6.0.
+
 **26.6.0** moves the bundled engine to **PDF.js 6.5.438** (from 6.4.299), Mozilla's current stable release, with their fixes for JPEG 2000 images, form scripting and damaged files. The component API is unchanged, and Safari and iOS 17 are still covered.
 
 **26.5.2** makes percentage zooms work after a document is showing: `setZoom('150%')` now zooms to 150%, the same as `'1.5'`.

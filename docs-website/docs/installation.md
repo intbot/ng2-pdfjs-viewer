@@ -240,4 +240,5 @@ Once installation is complete:
 
 - 🐛 [**Installation Issues**](https://github.com/intbot/ng2-pdfjs-viewer/issues)
 - 💬 [**Community Support**](https://github.com/intbot/ng2-pdfjs-viewer/discussions)
+- 📧 [**Email the maintainer**](mailto:codehippie1@gmail.com?subject=ng2-pdfjs-viewer)
 - 📚 [**Documentation**](./intro) - Full documentation
