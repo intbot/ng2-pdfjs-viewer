@@ -4,6 +4,8 @@ This page highlights what's new. The full, version-by-version record (including 
 
 ## Latest release
 
+**26.8.0** brings back behaviour that worked up to 20.0.1 and broke when the package moved to stock PDF.js in 25.0.0. A `pdfSrc` URL on another origin loads again, as long as its server sends CORS headers (the component downloads the whole file before the first page shows, so a strict CSP needs that origin in `connect-src`). `zoom="150"` means 150% again, `onDocumentLoad` emits the page count, a failed load shows an error overlay by default (`[showErrorOverlay]="false"` turns it off), an `externalWindow` pop-up takes inputs, outputs and methods, and the 20.x names `nameddest`, `pagemode`, `rotatecw` and `rotateccw` work as deprecated aliases. It also fixes form data, which didn't work in 26.6.0 and 26.7.0, content protection, which was broken in 26.7.0, and server-side rendering, which no longer throws. New: `[(page)]` through a `pageChange` output, and missing or stale viewer assets now surface as a `ViewerAssetsError` and an `onViewerAssetsMismatch` event instead of an endless spinner. If you show your own load errors or handle `onDocumentLoad`, read the upgrade notes in [CHANGELOG.md](https://github.com/intbot/ng2-pdfjs-viewer/blob/master/CHANGELOG.md).
+
 **26.7.0** adds `ng add ng2-pdfjs-viewer`, which writes the PDF.js assets entry into `angular.json` for you, and `pdfSrc` now accepts an `ArrayBuffer`. The published package no longer lists `tslib` as a dependency.
 
 **26.6.1** is a documentation release: the README on npm is brought up to date and now invites questions by email. The code is the same as 26.6.0.
@@ -19,7 +21,7 @@ This page highlights what's new. The full, version-by-version record (including 
 The current line upgrades the engine and turns the viewer into a full editing surface:
 
 - **PDF.js 6.x bundled** (up from the 5.x line); existing component APIs are unchanged. The PDF.js 6 modern build raises the browser floor to Safari 18.4; since 26.5.1 the package polyfills it back to Safari and iOS 17. See [browser support](./getting-started.md).
-- **Built and tested on Angular 22** (ng-packagr 22 / TypeScript 6); the peer range stays wide at `>=10`.
+- **Built and tested on Angular 22** (ng-packagr 22 / TypeScript 6); since 26.7.0 the peer range is `>=16`.
 - **[Annotation editing & eSign](./features/annotation-editing)**: highlight, text, draw, stamp, plus opt-in signature and comment editors. `getAnnotations()`/`setAnnotations()` persistence and download-with-edits via `getDocumentAsBlob()`.
 - **[Forms](./features/forms)**: `[(formData)]` two-way binding and programmatic field access.
 - **[Search](./features/search)**, **[page organization](./features/page-organization)**, and **[read aloud](./features/read-aloud)** with sentence highlighting.

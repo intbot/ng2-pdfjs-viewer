@@ -2,41 +2,68 @@
 
 Complete reference for all ng2-pdfjs-viewer component output events.
 
-As of 26.7.0 the component declares 35 `@Output()` events. The payload types named below are exported from `ng2-pdfjs-viewer`.
+As of 26.8.0 the component declares 37 `@Output()` events. The payload types named below are exported from `ng2-pdfjs-viewer`.
 
 ## Document Events
 
 ### `onDocumentLoad`
-- **Type**: `EventEmitter<void>`
-- **Description**: Fired when the PDF document loads successfully
+- **Type**: `EventEmitter<number>`
+- **Description**: Fired when the PDF document has loaded, with its page count. It fires after PDF.js has set the initial view (its `documentinit`, a few milliseconds after `documentloaded`), so a zoom or page you set in the handler, by method or through a bound input, is not overwritten by that view. The initial `onScaleChange`, `zoomChange` and `onPageChange` come before it, and `onPagesInit` follows it directly. Changed in 26.8.0: 25.x and 26.x emitted `undefined` (typed `EventEmitter<void>`) and fired before the initial view was set. A handler that takes no argument still works.
 
 ```typescript
-onDocumentLoad() {
-  console.log('PDF loaded successfully!');
+onDocumentLoad(pageCount: number) {
+  console.log(`PDF loaded: ${pageCount} pages`);
   this.isLoading = false;
 }
 ```
 
 ```html
 <ng2-pdfjs-viewer 
-  (onDocumentLoad)="onDocumentLoad()">
+  (onDocumentLoad)="onDocumentLoad($event)">
 </ng2-pdfjs-viewer>
 ```
 
 ### `onDocumentError`
 - **Type**: `EventEmitter<DocumentError>`
-- **Description**: Fired when the PDF document fails to load. `name` is `UnsupportedBrowser` or `ViewerLoadError` when PDF.js itself could not start, `FetchError` when the component's own download (`httpHeaders`/`withCredentials`) failed, and otherwise the error name PDF.js reports (`DocumentError` when it gives none)
+- **Description**: Fired when the PDF document fails to load. By default the failure is also drawn in the viewer area; set [`showErrorOverlay`](./component-inputs#showerroroverlay) to `false` if you show your own message from this event. `name` is one of:
+  - `UnsupportedBrowser` or `ViewerLoadError` when PDF.js itself could not start (`ViewerLoadError` covers `.mjs` files served with the wrong MIME type, and the message says so);
+  - `ViewerAssetsError` when the viewer page didn't start at all (since 26.8.0): the pdfjs assets are missing, or something else answered at their URL. `reason` says what was found: `http-error`, `app-index` (your app's own `index.html` from a single-page-app fallback), `not-viewer`, `engine-not-started`, `wrapper-missing`, `not-ready` or `unreadable`. The message names the viewer URL that was requested and the usual causes. See [`viewerReadyTimeout`](./component-inputs#viewerreadytimeout);
+  - `FetchError` when the component's own download failed: a URL on another origin, or one loaded with `httpHeaders`/`withCredentials`. When the server sends no CORS headers, the message says so and names the origin that must be allowed;
+  - otherwise the error name PDF.js reports (`DocumentError` when it gives none).
+
+  With [`errorOverride`](./component-inputs#erroroverride) and [`errorMessage`](./component-inputs#errormessage) set, `message` for a `FetchError` or `ViewerAssetsError` is your text. A password prompt is not an error; see [`onPasswordPrompt`](#onpasswordprompt).
 
 ```typescript
 interface DocumentError {
   message: string;
   source?: any;
   name?: string;
+  // Set on 'ViewerAssetsError' (since 26.8.0)
+  reason?: string;
 }
 
 onDocumentError(error: DocumentError) {
   console.error('Failed to load PDF:', error);
+  if (error.name === 'ViewerAssetsError') {
+    this.reportDeploymentProblem(error.reason, error.message);
+  }
   this.showErrorMessage = true;
+}
+```
+
+### `onViewerAssetsMismatch`
+- **Type**: `EventEmitter<ViewerAssetsMismatch>`
+- **Description**: Fired once per load when the pdfjs assets being served come from a different release of the package than the installed component: a stale browser, CDN or service-worker cache after an upgrade, or a `pdfjs` folder copied by hand. Assets from 26.7.0 or earlier report no version and count as a mismatch (`assetsVersion` is `null`). The same text goes to `console.error` once per page. The viewer is left running, but it can misbehave until both sides are the same version. Added in 26.8.0 ([#466](https://github.com/intbot/ng2-pdfjs-viewer/issues/466)).
+
+```typescript
+interface ViewerAssetsMismatch {
+  componentVersion: string;      // the installed ng2-pdfjs-viewer
+  assetsVersion: string | null;  // what the served assets report; null for 26.7.0 or earlier
+  message: string;               // the console text, with the fix
+}
+
+onViewerAssetsMismatch(event: ViewerAssetsMismatch) {
+  this.telemetry.warn('pdf-viewer-assets', event.message);
 }
 ```
 
@@ -77,13 +104,21 @@ onAfterPrint() {
 
 ### `onPageChange`
 - **Type**: `EventEmitter<ChangedPage>` (`ChangedPage` is `number`)
-- **Description**: Fired when the current page changes
+- **Description**: Fired when the current page changes, with the 1-based page number. [`pageChange`](#pagechange) fires at the same moment with the same number.
 
 ```typescript
 onPageChange(pageNumber: number) {
   console.log(`Page changed to: ${pageNumber}`);
   this.currentPage = pageNumber;
 }
+```
+
+### `pageChange`
+- **Type**: `EventEmitter<number>`
+- **Description**: The `[(page)]` half of the [`page`](./component-inputs#page-gettersetter) input: emits the 1-based page number whenever the viewer's page changes, together with `onPageChange`. Added in 26.8.0; before that `[(page)]` didn't compile. Writing back the page the viewer is already on doesn't scroll it.
+
+```html
+<ng2-pdfjs-viewer pdfSrc="assets/sample.pdf" [(page)]="currentPage"></ng2-pdfjs-viewer>
 ```
 
 ### `onPagesInit`
@@ -121,7 +156,7 @@ onPageRendered(event: PageRenderInfo) {
 
 ### `onScaleChange`
 - **Type**: `EventEmitter<ChangedScale>` (`ChangedScale` is `number`)
-- **Description**: Fired when scale/zoom changes
+- **Description**: Fired when scale/zoom changes, with the scale factor (`1.5` is 150%). The initial view's scale arrives before `onDocumentLoad`. A viewer that loaded inside a hidden container fires it again, with the corrected scale, when the container is shown.
 
 ```typescript
 onScaleChange(scale: number) {
@@ -166,7 +201,7 @@ onPresentationModeChanged(event: PresentationMode) {
 
 ### `onFind`
 - **Type**: `EventEmitter<FindOperation>`
-- **Description**: Fired when find/search operation occurs
+- **Description**: Fired when find/search operation occurs. `phraseSearch` is `true` for an ordinary search (the find bar, `search()`), where the query is matched as one phrase, and `false` for a list of separate terms, which arrives in `query` joined by spaces. Up to 26.7.0 it was `false` for ordinary searches too.
 
 ```typescript
 interface FindOperation {
@@ -231,12 +266,12 @@ onAnnotationLayerRendered(event: AnnotationLayerRenderEvent) {
 
 ### `onBookmarkClick`
 - **Type**: `EventEmitter<BookmarkClick>`
-- **Description**: Fired when a bookmark (outline item) is clicked. `pageNumber` is declared on the type but is not filled in by the current viewer integration; use `title` and `dest`
+- **Description**: Fired when a bookmark (outline item) is clicked. `pageNumber` is the 1-based page the bookmark points at, when its destination resolves to a page (since 26.8.0; it was `undefined` before). `dest` is a named destination (a string), the explicit destination array stored in the PDF, or `null` for an entry that is an external link or a named action. The array form is new in the 26.8.0 type: code that assigns `dest` to a `string | null` needs a check first.
 
 ```typescript
 interface BookmarkClick {
   title: string;
-  dest: string | null;
+  dest: string | any[] | null;
   action?: string;
   url?: string;
   pageNumber?: number;
@@ -244,7 +279,8 @@ interface BookmarkClick {
 }
 
 onBookmarkClick(event: BookmarkClick) {
-  console.log(`Bookmark clicked: ${event.title}`);
+  console.log(`Bookmark clicked: ${event.title}, page ${event.pageNumber ?? '?'}`);
+  const named = typeof event.dest === 'string' ? event.dest : null;
 }
 ```
 
@@ -291,17 +327,29 @@ onMetadataLoaded(event: DocumentMetadata) {
 
 ### `onOutlineLoaded`
 - **Type**: `EventEmitter<DocumentOutline>`
-- **Description**: Fired when document outline/bookmarks are loaded. Read `hasOutline`; the viewer currently sends `items` as an empty array
+- **Description**: Fired when document outline/bookmarks are loaded. `items` carries the outline tree as `DocumentOutlineItem` objects, empty when the document has none. Since 26.8.0; up to 26.7.0 `items` was always an empty array. The event now arrives slightly later than before, once the page numbers have been looked up.
 
 ```typescript
 interface DocumentOutline {
-  items?: any[];
+  items?: DocumentOutlineItem[];
   hasOutline: boolean;
+}
+
+interface DocumentOutlineItem {
+  title: string;
+  dest?: string | any[];   // named destination or explicit destination array
+  pageNumber?: number;     // 1-based, when the destination resolves to a page
+  url?: string;            // entries that open a URL
+  action?: string;         // entries that trigger a named action
+  bold?: boolean;
+  italic?: boolean;
+  items: DocumentOutlineItem[];  // children; empty for a leaf
 }
 
 onOutlineLoaded(event: DocumentOutline) {
   console.log('Document outline loaded:', event.hasOutline);
   this.hasOutline = event.hasOutline;
+  this.chapters = (event.items ?? []).map((item) => ({ title: item.title, page: item.pageNumber }));
 }
 ```
 
@@ -309,7 +357,7 @@ onOutlineLoaded(event: DocumentOutline) {
 
 ### `zoomChange`
 - **Type**: `EventEmitter<string>`
-- **Description**: Fired when zoom level changes
+- **Description**: Fired when zoom level changes, with a named value (`page-fit`, `page-width`, `auto`) or a scale factor as a string (`'1.5'`). After `zoom="150"` (a bare number above 25 is a percentage) it emits `'1.5'`, a microtask after the input is set, so `[(zoom)]` doesn't loop.
 
 ```typescript
 zoomChange(zoom: string) {
@@ -320,7 +368,7 @@ zoomChange(zoom: string) {
 
 ### `cursorChange`
 - **Type**: `EventEmitter<string>`
-- **Description**: Fired when cursor mode changes
+- **Description**: Fired when cursor mode changes. A short form you set (`H`, `S`) is reported by its full name (`hand`, `select`); the same goes for `scrollChange` and `spreadChange`
 
 ```typescript
 cursorChange(cursor: string) {
@@ -366,15 +414,17 @@ pageModeChange(pageMode: string) {
 
 Here's the complete list of all available events:
 
-### Document Events (5)
-- `onDocumentLoad` - Document loaded successfully
+### Document Events (6)
+- `onDocumentLoad` - Document loaded, with its page count
 - `onDocumentError` - Document load failed
+- `onViewerAssetsMismatch` - Served pdfjs assets are from another release
 - `onDocumentInit` - Document initialization started
 - `onBeforePrint` - Before print dialog opens
 - `onAfterPrint` - After print dialog closes
 
-### Page Events (3)
+### Page Events (4)
 - `onPageChange` - Current page changed
+- `pageChange` - Current page changed (the `[(page)]` output)
 - `onPagesInit` - Pages initialized
 - `onPageRendered` - Page finished rendering
 
@@ -411,7 +461,7 @@ Here's the complete list of all available events:
 
 ### Forms & Loading Events (3)
 - `formDataChange` - Form field values changed
-- `onProgress` - Download progress for an authenticated fetch
+- `onProgress` - Download progress when the component fetches the file (authenticated or another origin)
 - `onPasswordPrompt` - Password dialog shown
 
 ### Read Aloud Events (1)
@@ -423,7 +473,7 @@ Here's the complete list of all available events:
 - `onNamedAction` - Named action triggered inside the document
 - `onDocumentProperties` - Document-properties dialog opened
 
-The groups above cover all 35 outputs. The last four groups are described under [Annotation & Editing Events](#annotation--editing-events), [Forms & Loading Events](#forms--loading-events), [Read Aloud Events](#read-aloud-events) and [Viewer State Events](#viewer-state-events).
+The groups above cover all 37 outputs. The last four groups are described under [Annotation & Editing Events](#annotation--editing-events), [Forms & Loading Events](#forms--loading-events), [Read Aloud Events](#read-aloud-events) and [Viewer State Events](#viewer-state-events).
 
 ## Complete Event Handling Example
 
@@ -440,8 +490,8 @@ export class PdfViewerComponent {
   hasOutline = false;
 
   // Document events
-  onDocumentLoad() {
-    console.log('📄 Document loaded successfully');
+  onDocumentLoad(pageCount: number) {
+    console.log(`📄 Document loaded: ${pageCount} pages`);
     this.isLoading = false;
   }
 
@@ -559,7 +609,7 @@ export class PdfViewerComponent {
 <ng2-pdfjs-viewer
   pdfSrc="assets/sample.pdf"
 
-  (onDocumentLoad)="onDocumentLoad()"
+  (onDocumentLoad)="onDocumentLoad($event)"
   (onDocumentError)="onDocumentError($event)"
   (onDocumentInit)="onDocumentInit()"
   (onBeforePrint)="onBeforePrint()"
@@ -664,11 +714,11 @@ onEditorState(state: AnnotationEditorState) {
 
 ### `formDataChange`
 - **Type**: `EventEmitter<FormDataMap>`
-- **Description**: Two-way companion of `[(formData)]` — fires when the user edits form fields
+- **Description**: Two-way companion of `[(formData)]`: fires when the user edits form fields. Checkboxes report `true`/`false` and a radio group its selected export value or `null`. Forms didn't work in 26.6.0 and 26.7.0; since 26.8.0 the viewer's own report is no longer sent back to it through the binding
 
 ### `onProgress`
 - **Type**: `EventEmitter<{ loaded: number; total: number }>`
-- **Description**: Download progress while the component fetches an authenticated document (`httpHeaders`/`withCredentials`). `total` is `0` when the server sends no `content-length`
+- **Description**: Download progress while the component fetches the document itself: with `httpHeaders` or `withCredentials`, and since 26.8.0 for a URL on another origin. `total` is `0` when the server sends no `content-length`. A same-origin URL without either input is loaded by the viewer and doesn't emit this
 
 ### `onPasswordPrompt`
 - **Type**: `EventEmitter<void>`

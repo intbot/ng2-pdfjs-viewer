@@ -90,7 +90,7 @@ Your PDF viewer is now ready to use. The component will automatically:
 
 - Load and display your PDF
 - Show a loading spinner while loading
-- Handle errors gracefully
+- Show PDF.js's message in an error box if the document can't load (`[showErrorOverlay]="false"` turns that off)
 - Provide full PDF.js functionality
 
 ## Next Steps
@@ -110,13 +110,15 @@ Your PDF viewer is now ready to use. The component will automatically:
 ### Event Handling
 
 ```typescript title="app.component.ts"
+import { DocumentError } from 'ng2-pdfjs-viewer';
+
 export class AppComponent {
-  onDocumentLoad() {
-    console.log('PDF loaded successfully!');
+  onDocumentLoad(pages: number) {
+    console.log(`PDF loaded: ${pages} pages`);
   }
 
-  onDocumentError(error: any) {
-    console.error('Failed to load PDF:', error);
+  onDocumentError(error: DocumentError) {
+    console.error('Failed to load PDF:', error.name, error.message);
   }
 }
 ```
@@ -124,10 +126,12 @@ export class AppComponent {
 ```html title="app.component.html"
 <ng2-pdfjs-viewer
   pdfSrc="assets/sample.pdf"
-  (onDocumentLoad)="onDocumentLoad()"
+  (onDocumentLoad)="onDocumentLoad($event)"
   (onDocumentError)="onDocumentError($event)">
 </ng2-pdfjs-viewer>
 ```
+
+`onDocumentLoad` carries the page count and fires once PDF.js has set the first view, so a page or zoom you set in the handler stays. Both are true since 26.8.0; 25.x to 26.7.0 emitted `undefined`.
 
 ## Common Issues
 
@@ -136,7 +140,7 @@ export class AppComponent {
 1. **Check the file path**: Ensure your PDF is in the folder from step 4 (`public/assets/` or `src/assets/`) and that `pdfSrc` matches it
 2. **Check browser console**: Look for any error messages
 3. **Verify file size**: Large PDFs may take time to load
-4. **CORS issues**: Ensure your server allows PDF access
+4. **A URL on another origin**: its server must send CORS headers that allow your app's origin. See [Loading documents](./features/loading-documents#url)
 
 ### Build Errors?
 
@@ -146,9 +150,9 @@ export class AppComponent {
 
 ### Production Issues?
 
-**PDF viewer stuck at loading screen in production**
+**PDF viewer fails in production with `ViewerLoadError`**
 
-This is caused by incorrect MIME types for `.mjs`, `.wasm` and `.ftl` files.
+This is caused by incorrect MIME types for `.mjs`, `.wasm` and `.ftl` files. Releases before 26.5.1 show it as a loading screen that never ends.
 
 **Nginx configuration:**
 ```nginx

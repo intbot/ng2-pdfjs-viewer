@@ -21,7 +21,7 @@ npm list ng2-pdfjs-viewer
 You should see output similar to:
 ```
 your-app@1.0.0 /path/to/your-app
-└── ng2-pdfjs-viewer@25.0.13
+└── ng2-pdfjs-viewer@26.8.0
 ```
 
 ## Production Deployment
@@ -55,11 +55,11 @@ For production deployments using IIS, add to your `web.config`:
 
 **Why this is needed**: PDF.js v5+ uses `.mjs` files (ES modules) and `.ftl` files (localization). Without proper MIME type configuration, web servers serve these files with incorrect content-type headers, causing the PDF viewer to crash during loading in production environments.
 
-**Symptoms**: Everything works locally but the viewer gets stuck at the loading screen in production.
+**Symptoms**: Everything works locally but the viewer fails in production. Since 26.5.1 the component stops the spinner and reports it through `(onDocumentError)` with `name: 'ViewerLoadError'` (26.8.0 adds the likely cause to the message); earlier releases stay stuck at the loading screen.
 
 ## Angular Version Compatibility
 
-The current release, 26.7.0, needs Angular 16 or newer. Its peer range is `>=16`, and npm stops the install on anything older.
+The current release, 26.8.0, needs Angular 16 or newer. Its peer range is `>=16`, and npm stops the install on anything older.
 
 | Your Angular | What to install | PDF.js engine |
 |----------------|---------------|-------|
@@ -91,7 +91,7 @@ import { PdfJsViewerModule } from 'ng2-pdfjs-viewer';
 export class AppModule { }
 ```
 
-### Standalone Components (Angular 14+)
+### Standalone Components
 
 ```typescript title="app.component.ts"
 import { Component } from '@angular/core';
@@ -214,13 +214,15 @@ import { Component } from '@angular/core';
   selector: 'app-test',
   template: `
     <ng2-pdfjs-viewer 
-      pdfSrc="https://mozilla.github.io/pdf.js/web/compressed.tracemonkey-pldi-09.pdf"
+      pdfSrc="assets/sample.pdf"
       [showSpinner]="true">
     </ng2-pdfjs-viewer>
   `
 })
 export class TestComponent { }
 ```
+
+Put any PDF at that path in your app first. A file on your own origin keeps the test free of CORS: a URL on another site only loads when that server sends CORS headers for your origin (since 26.8.0; 25.0.0 to 26.7.0 refuse it either way).
 
 ### Check Browser Console
 

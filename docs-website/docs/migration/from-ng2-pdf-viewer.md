@@ -15,7 +15,7 @@ Angular components that take a source and emit load and page events, which keeps
 Where `ng2-pdf-viewer` stands today matters for this decision. After 10.4.0 on 1 December 2024,
 its next release was 11.0.0 on 3 December 2026, followed by 11.1.0 on 9 December 2026. Version 11
 is a standalone component with signal inputs for Angular 17 and later, and 11.1.0 depends on
-`pdfjs-dist ^6.5.438`, the same PDF.js release that `ng2-pdfjs-viewer` 26.7.0 bundles. Both
+`pdfjs-dist ^6.5.438`, the same PDF.js release that `ng2-pdfjs-viewer` 26.8.0 bundles. Both
 libraries now ship a current engine, so the engine isn't what separates them. Scope is.
 
 This guide says when the move is worth making, maps the inputs and events you already use, and
@@ -65,7 +65,7 @@ import { PdfViewerModule } from 'ng2-pdf-viewer';
 import { PdfJsViewerModule } from 'ng2-pdfjs-viewer';
 ```
 
-`ng2-pdfjs-viewer` 26.7.0 supports Angular 16 to 22.
+`ng2-pdfjs-viewer` 26.8.0 supports Angular 16 to 22.
 
 ## The one real difference: serve the assets
 
@@ -103,36 +103,36 @@ production.
 <div style="height: 800px">
   <ng2-pdfjs-viewer
     [pdfSrc]="pdfSrc"
-    [page]="page"
-    (onPageChange)="page = $event"
-    (onDocumentLoad)="onLoaded()">
+    [(page)]="page"
+    (onDocumentLoad)="onLoaded($event)">
   </ng2-pdfjs-viewer>
 </div>
 ```
 
-Three things differ beyond the names. The viewer fills its container, so give the parent a
-height. `(onPageChange)` emits the page number itself, and there is no `pageChange` output, so
-`[(page)]` becomes a one-way `[page]` plus the event. And the text layer is on by default (it is
-what powers search and selection), so there is no `render-text` flag to set.
+Two things differ beyond the names. The viewer fills its container, so give the parent a
+height. And the text layer is on by default (it is what powers search and selection), so there is
+no `render-text` flag to set. `[(page)]` carries over as it is since 26.8.0; on 26.7.0 and
+earlier, which have no `pageChange` output, write `[page]="page"` plus
+`(onPageChange)="page = $event"`.
 
 ## Input and event mapping
 
 | ng2-pdf-viewer | ng2-pdfjs-viewer | Note |
 | --- | --- | --- |
-| `[src]` | `[pdfSrc]` | A URL string, `Blob`, `Uint8Array` or `ArrayBuffer`. There is no PDF.js options object: for `{ url, withCredentials: true }` set `[withCredentials]="true"`, and put request headers in `[httpHeaders]`. |
-| `[(page)]` | `[page]` + `(onPageChange)` | `onPageChange` carries the page number. |
+| `[src]` | `[pdfSrc]` | A URL string, `Blob`, `Uint8Array` or `ArrayBuffer`. There is no PDF.js options object: for `{ url, withCredentials: true }` set `[withCredentials]="true"`, and put request headers in `[httpHeaders]`. A URL on another origin needs CORS headers, and the component downloads the whole file before the first page shows. |
+| `[(page)]` | `[(page)]` | Since 26.8.0. On older releases use `[page]` + `(onPageChange)`, which carries the page number. |
 | `[rotation]` | `[rotation]` | Degrees in steps of 90 in both. |
-| `[zoom]` and `[zoom-scale]` | `[zoom]` | A string here: a named mode (`'auto'`, `'page-width'`, `'page-fit'`, `'page-actual'`) or a scale such as `'1.5'` or `'150%'`. It is not a multiplier on top of a fit mode. |
+| `[zoom]` and `[zoom-scale]` | `[zoom]` | A named mode (`'auto'`, `'page-width'`, `'page-fit'`, `'page-actual'`), a scale factor such as `1.5` or `'1.5'`, or a percentage such as `'150%'`. A bare number above 25 is read as a percentage. Numbers are accepted since 26.8.0. It is not a multiplier on top of a fit mode. |
 | `[original-size]`, `[fit-to-page]` | `[zoom]` | `'page-actual'` for the document's own size, `'page-width'` or `'page-fit'` to fit the container. The toolbar offers the same choices. |
 | `[show-all]` | `[scroll]` | `'vertical'` (the default) scrolls through every page; `'page'` shows one page at a time. |
 | `[render-text]`, `[render-text-mode]` | (on by default) | Selection and search work without a flag. PDF.js's `textLayerMode` option can be passed through `[pdfJsOptions]`. |
 | `[external-link-target]` | `[externalLinkTarget]` | The same five values: `blank`, `none`, `self`, `parent`, `top`. |
 | `[c-maps-url]` | (not needed) | The character maps are in the assets folder. |
-| `(after-load-complete)` | `(onDocumentLoad)`, `(onPagesInit)` | `onDocumentLoad` carries no payload and `onPagesInit` gives `{ pagesCount }`. The `PDFDocumentProxy` is not emitted; the PDF.js application object is reachable through the component's `PDFViewerApplication` property. |
+| `(after-load-complete)` | `(onDocumentLoad)`, `(onPagesInit)` | `onDocumentLoad` carries the page count (since 26.8.0; no payload before that) and `onPagesInit` gives `{ pagesCount }`. The `PDFDocumentProxy` is not emitted; the PDF.js application object is reachable through the component's `PDFViewerApplication` property. |
 | `(pages-initialized)` | `(onPagesInit)` | |
 | `(page-rendered)` | `(onPageRendered)` | Per-page render, with `{ pageNumber }`. |
 | `(error)` | `(onDocumentError)` | Load and render errors, with `{ message, name }`. |
-| `(on-progress)` | `(onProgress)` | `{ loaded, total }`, but only when the component fetches the file itself, which it does when `[httpHeaders]` or `[withCredentials]` is set. |
+| `(on-progress)` | `(onProgress)` | `{ loaded, total }`, but only when the component fetches the file itself, which it does when `[httpHeaders]` or `[withCredentials]` is set or the URL is on another origin. |
 | `eventBus.dispatch('find', …)` | `search()` | Returns the total and per-page match counts. `searchNext()`, `searchPrevious()` and `clearSearch()` go with it. |
 
 `[stick-to-page]`, `[autoresize]`, `[show-borders]` and `(text-layer-rendered)` have no

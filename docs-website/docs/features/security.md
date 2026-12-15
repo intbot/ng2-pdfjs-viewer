@@ -301,6 +301,8 @@ An inline `style` attribute is blocked by a strict `style-src` too, nonce or not
 .pdf-box { height: 800px; }
 ```
 
+A `pdfSrc` URL on another origin is downloaded by the component from your page (since 26.8.0), so `connect-src`, or `default-src` when there is no `connect-src`, has to list that origin. A same-origin URL and a `data:` URL need nothing extra.
+
 A policy in a `<meta>` tag covers your page only. If you send the policy as an HTTP header on every response, the viewer page receives it as well, on top of the policy PDF.js ships in that page. [Troubleshooting](../guides/troubleshooting#content-security-policy) lists what the header then has to allow.
 
 ### Custom CSS with CSP

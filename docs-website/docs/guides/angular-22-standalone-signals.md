@@ -12,8 +12,10 @@ This is the long version of [Display a PDF in Angular](./display-pdf-in-angular)
 state back as signals and calls its methods through `viewChild`.
 
 Every component on this page was built and run in a new Angular 22.3 app (CLI 22.3.1, no zone.js)
-with ng2-pdfjs-viewer 26.7.0, which bundles PDF.js 6.5.438. The [last section](#other-angular-versions)
-lists what to change on older Angular versions. The package's peer range is `>=16`.
+with ng2-pdfjs-viewer 26.7.0, which bundles PDF.js 6.5.438. 26.8.0 changed a few of the behaviours
+described here (two-way `[(page)]`, out-of-range `setPage()`, URLs on another origin); those
+paragraphs say what 26.8.0 does. The [last section](#other-angular-versions) lists what to change
+on older Angular versions. The package's peer range is `>=16`.
 
 ## 1. Create the app and add the viewer
 
@@ -147,9 +149,13 @@ What happens when the signal changes:
 - The input type has no `null`. Start the signal with a real source, or keep the tag inside an
   `@if` until you have one, as the [shorter guide](./display-pdf-in-angular) does.
 
-A URL string has to be on your app's own origin. For a file on another origin, fetch the bytes
-in your app and bind the Blob, and for a URL that needs a token use `httpHeaders`. Both are
-covered in [Loading documents](../features/loading-documents).
+Since 26.8.0 a URL string can also be on another origin, provided that server sends CORS headers
+(`Access-Control-Allow-Origin` for your app's origin). The component downloads such a file with
+`fetch()` and hands the viewer a Blob, so the whole file arrives before the first page shows, and
+a strict Content Security Policy has to allow that origin in `connect-src`. In 26.7.0 and earlier a
+URL string had to be on your app's own origin; there, fetch the bytes yourself and bind the Blob.
+For a URL that needs a token use `httpHeaders`. All of this is covered in
+[Loading documents](../features/loading-documents).
 
 ## 4. Drive the viewer from signals
 
@@ -225,12 +231,16 @@ a matching `zoomChange` output, so a writable signal binds both ways with `[(zoo
 What comes back is a named mode (`auto`, `page-fit`, `page-width`, `page-actual`) or a scale factor
 as a string: after one click on the viewer's zoom-in button from "fit page", the signal held `0.8`.
 
-The other inputs with a matching `Change` output are `cursor`, `scroll`, `spread`, `pageMode`,
-`annotationEditor` and `formData`. Only `zoom` was run for this page.
+A number up to 25 is a scale factor: `zoom.set('1.5')` is 150%. Since 26.8.0 a bare number above
+25 is a percentage, so `zoom.set('150')` is 150% as well (earlier 26.x releases read it as 150x and
+showed a blank page). Either way the value that comes back is the scale factor, `1.5`.
 
-`page` is not in that list. There is a `page` input and an `onPageChange` output, but no
-`pageChange`, so Angular 22 rejects `[(page)]` with NG8007. Read
-[the `page` trap](#the-page-trap) before you wire those two together by hand.
+The other inputs with a matching `Change` output are `cursor`, `scroll`, `spread`, `pageMode`,
+`page`, `annotationEditor` and `formData`. Only `zoom` was run for this page.
+
+`page` joined that list in 26.8.0, which added the `pageChange` output. In 26.7.0 and earlier
+there is only `onPageChange`, Angular 22 rejects `[(page)]` with NG8007, and wiring `[page]` to
+`(onPageChange)` by hand runs into [the `page` trap](#the-page-trap).
 
 ### Signals coming out
 
@@ -253,16 +263,20 @@ The signals are read-only. They report what the viewer did; they cannot tell it 
 
 ### The `page` trap
 
-It is tempting to write `[page]="page()" (onPageChange)="page.set($event)"` on one viewer. Don't.
-In a test run, scrolling 400 px into page 3 flipped the page number to 3, the binding wrote 3
-back, and the viewer jumped to the top of page 3. PDF.js treats "go to the page you are already on" as
-"scroll that page back into view".
+On 26.7.0 and earlier, don't write `[page]="page()" (onPageChange)="page.set($event)"` on one
+viewer. In a test run, scrolling 400 px into page 3 flipped the page number to 3, the binding wrote
+3 back, and the viewer jumped to the top of page 3. PDF.js treats "go to the page you are already
+on" as "scroll that page back into view".
 
-The second problem is quieter. A signal ignores a value equal to the one it holds. If `page` is 3
-and the reader has scrolled to page 9, `page.set(3)` does nothing at all.
+Since 26.8.0 the component ignores a write of the page the viewer is already on, so the write-back
+leaves the scroll position alone (in the measurement behind that change, a scroll to 3061 px stayed
+at 3061 px, where 26.7.0 pulled it back to 2670 px). That makes `[(page)]="page"` safe: the signal
+follows the reader, and `page.set(9)` moves the viewer to page 9.
 
-So use `[page]` for the page to open on, and call `setPage()` to navigate, as `step()` does. It
-takes its starting point from the viewer's reported page, not from a counter of its own.
+One consequence: `page.set(3)` while the reader is somewhere inside page 3 does nothing, because
+the viewer is already there (and a signal ignores a value equal to the one it holds anyway). To
+jump to the top of a page, call `setPage()`, as `step()` does. It takes its starting point from
+the viewer's reported page, not from a counter of its own.
 
 ## 5. Zoneless change detection
 
@@ -278,9 +292,12 @@ outside Angular, either from the PDF.js event bus or as a `postMessage` from the
   `ChangeDetectorRef.markForCheck()` at each of those points.
 - For your code it emits ordinary outputs. `pdfViewerSignals()` turns them into signal writes, and
   a signal read in a template schedules its own re-render.
-- The component uses `NgZone` in exactly one place: it wraps the event-bus handlers (page, scale,
-  rotation, document load, print) in `ngZone.run()` so that zone-based apps notice them. It never
-  waits for the zone to become stable, so nothing in it requires zone.js to be present.
+- The component uses `NgZone` for two things. It wraps the event-bus handlers (page, scale,
+  rotation, document load, print) in `ngZone.run()` so that zone-based apps notice them, and since
+  26.8.0 it starts its own timers (the check that the viewer started, the watch on an external
+  window) outside the zone, so they don't keep a zone-based app from becoming stable. It never
+  waits for the zone to become stable, and without zone.js both steps fall back to plain calls,
+  so nothing in it requires zone.js to be present.
 
 **What the tests cover.** `lib/tests/onpush-safety.spec.ts` asserts the `markForCheck()` calls for
 the loading overlay, the error overlay, form-data sync and `dismissSecurityWarning()`.
@@ -350,9 +367,12 @@ Things I would want to know before relying on them:
 - **You don't have to wait for the document.** A call made early is queued and runs when the
   viewer is ready for it. If the document fails to load, queued calls that need it settle with a
   failure.
-- **`success` means the viewer took the message.** `setPage(999)` on a 14-page document resolved
-  with `success: true` and the page did not move; the frame only logs a warning. Check the range
-  yourself, as `step()` does with `totalPages()`.
+- **A call that can't do anything fails.** Since 26.8.0, `setPage(999)` on a 14-page document
+  resolves with `success: false` and the error `Page 999 is out of range: valid pages are 1 to 14`.
+  An invalid `setZoom()` value and an unknown `setCursor()`, `setScroll()` or `setSpread()` value
+  fail the same way. In 26.7.0 the same
+  `setPage(999)` resolved with `success: true` and the page did not move, so if your app may run on
+  older versions, keep checking the range yourself, as `step()` does with `totalPages()`.
 - **`search()` highlights as well as counts.** It resolves with `total`, `current`,
   `matchesPerPage` and `pagesWithMatches`. Searching the 14-page sample for "trace" gave a
   `total` of 416.

@@ -7,11 +7,11 @@
 
 ## Start here
 - [Full documentation as one text file](https://angularpdf.com/llms-full.txt): every docs page, for agents that want it all.
-- [Display a PDF in Angular](https://angularpdf.com/docs/guides/display-pdf-in-angular): the shortest working setup, from a URL, a Blob or bytes from an API.
+- [Display a PDF in Angular](https://angularpdf.com/docs/guides/display-pdf-in-angular): the shortest working setup, from a URL (another origin needs CORS headers), a Blob or bytes from an API.
 - [Angular 22 tutorial](https://angularpdf.com/docs/guides/angular-22-standalone-signals): a new standalone app with `ng add`, signals and Promise-returning methods.
 - [Several viewers on one page](https://angularpdf.com/docs/guides/multiple-viewers): `viewerId`, side-by-side layouts, lifecycle.
-- [Server-side rendering](https://angularpdf.com/docs/guides/server-side-rendering): what happens under Angular SSR and hydration.
-- [Troubleshooting](https://angularpdf.com/docs/guides/troubleshooting): blank viewer, `.mjs` MIME types, 404s, CORS, CSP, stale assets.
+- [Server-side rendering](https://angularpdf.com/docs/guides/server-side-rendering): since 26.8.0 the component renders on the server without errors and the viewer starts in the browser; client-only patterns for 26.7.0 and earlier.
+- [Troubleshooting](https://angularpdf.com/docs/guides/troubleshooting): blank viewer, `ViewerAssetsError`, `.mjs` MIME types, 404s, CORS, CSP, the error overlay, stale assets and `onViewerAssetsMismatch`.
 - [What it is](https://angularpdf.com/docs/intro): one-component overview and install.
 - [Getting started](https://angularpdf.com/docs/getting-started): install, serve the PDF.js assets, first viewer.
 - [Installation](https://angularpdf.com/docs/installation): the `angular.json` assets step.

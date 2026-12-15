@@ -7,6 +7,10 @@ keywords: [angular pdf forms, acroform angular, fill pdf form angular, pdf form 
 
 Fill, read, and submit PDF form (AcroForm) fields from Angular — no digging into the viewer iframe. Bind form values two-way, prefill them from your API, and upload the filled document as a single PDF.
 
+:::note Version
+Use 26.8.0 or later for forms. In 26.6.0 and 26.7.0 none of the form APIs on this page worked: PDF.js 6.5 changed the shape of the field list the viewer reads, and `getFormData()`, `setFormField()` and `[(formData)]` came back empty or failed.
+:::
+
 ## Two-Way Form Binding
 
 The `formData` input is two-way bindable. Setting it writes the values into the viewer's form widgets; when the user edits a field in the viewer, `formDataChange` fires and your property updates:
@@ -35,9 +39,18 @@ export class MyComponent {
 type FormDataMap = Record<string, string | boolean | null>;
 ```
 
-- Text and choice fields are strings
-- Checkboxes are booleans
-- Radio groups hold the selected export value
+- Text fields and dropdowns are strings. A dropdown reports its export value; when you set one, its export value and the text it shows both work.
+- Checkboxes are `true` or `false`.
+- A radio group is the export value of the selected button, or `null` when none is selected. Checkboxes that share a name but have different export values behave like a radio group and are reported the same way.
+- A multi-select list box reports an array of strings, although `FormDataMap` declares a string.
+
+Only fields that hold a value become keys: parent nodes of a field hierarchy and push buttons don't appear.
+
+The binding doesn't loop. When the user edits a field, `formDataChange` reports the new values and `[(formData)]` writes them back to the input; the component recognises its own report and doesn't send it to the viewer again, so typing in a field isn't interrupted.
+
+Values you bind before the document has loaded (or before the first `pdfSrc` is set) are applied once it has, including fields on pages that haven't rendered yet. Names the document doesn't have are skipped and the rest are applied; with `[diagnosticLogs]="true"` the viewer logs the skipped names.
+
+Bound values belong to the document they were written into. After `refresh()` or a new `pdfSrc`, the component doesn't write them into the newly loaded document, which may be another person's form. To fill it, assign a new object to the binding once it has loaded, for example in an `(onDocumentLoad)` handler.
 
 ## Reading Form Values
 
@@ -58,6 +71,17 @@ await this.pdfViewer.setFormField('subscribe', false);
 ```
 
 The signature is `setFormField(name: string, value: string | boolean | null): Promise<ActionExecutionResult>`.
+
+Check the result. A name the document doesn't have resolves with `success: false` and an `error` such as `Unknown form field: status`, and so does a document without form fields:
+
+```typescript
+const result = await this.pdfViewer.setFormField('status', 'approved');
+if (!result.success) {
+  console.warn(result.error);
+}
+```
+
+For a radio group, pass the export value of the button to select (or `null` to clear the group). For a checkbox, pass `true` or `false`.
 
 ## Saving the Filled Document
 

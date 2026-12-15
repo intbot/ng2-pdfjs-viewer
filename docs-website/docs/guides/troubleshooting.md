@@ -8,11 +8,13 @@ keywords: [ng2-pdfjs-viewer troubleshooting, angular pdf viewer not working, ang
 # Troubleshooting
 
 Open the browser's developer tools before anything else. Nearly every problem on this page names
-itself in the Console or the Network tab, and the error texts below are quoted from Chrome running
-26.7.0 with PDF.js 6.5.438. Other browsers word theirs differently.
+itself in the Console or the Network tab. The browser's and PDF.js's lines below were captured in
+Chrome running 26.7.0 with PDF.js 6.5.438, which 26.8.0 still bundles; the component's own
+messages are the 26.8.0 texts. Other browsers word theirs differently.
 
 Bind `(onDocumentError)` while you debug. It carries a `name` and a `message`, and several
-entries below tell failures apart by that name.
+entries below tell failures apart by that name. Since 26.8.0 a failed load also shows its message
+in a box over the viewer area (see [The error box over the viewer](#the-error-box-over-the-viewer)).
 
 ```html
 <ng2-pdfjs-viewer pdfSrc="assets/sample.pdf" (onDocumentError)="log($event)"></ng2-pdfjs-viewer>
@@ -20,28 +22,57 @@ entries below tell failures apart by that name.
 
 | What you see | Section |
 |---|---|
-| The spinner never stops, and `assets/pdfjs/web/viewer.html` is a 404 | [The viewer files are missing](#the-viewer-files-are-missing) |
+| `ViewerAssetsError`, `The PDF viewer did not start`, or (in 26.7.0) a spinner that never stops, with a 404 for `assets/pdfjs/web/viewer.html` | [The viewer files are missing](#the-viewer-files-are-missing) |
 | `Failed to load module script` in the console | [Wrong MIME type for mjs files](#wrong-mime-type-for-mjs-files) |
 | Your own app, or its not-found page, inside the viewer frame | [Your app shows up inside the viewer frame](#your-app-shows-up-inside-the-viewer-frame) |
 | `Missing PDF file.` | [A relative pdfSrc returns 404](#a-relative-pdfsrc-returns-404) |
-| `file origin does not match viewer's` | [The PDF is on another origin](#the-pdf-is-on-another-origin) |
+| A `FetchError` that names `Access-Control-Allow-Origin`, or (25.0.0 to 26.7.0) `file origin does not match viewer's` | [The PDF is on another origin](#the-pdf-is-on-another-origin) |
 | CSP violations, or a viewer that is 150 pixels tall | [Content Security Policy](#content-security-policy) |
+| A box titled "Error Loading PDF" over the viewer | [The error box over the viewer](#the-error-box-over-the-viewer) |
 | `(onDocumentLoad)` and other handlers never run | [Event handlers never run](#event-handlers-never-run) |
-| It worked until you upgraded the package | [It broke after an upgrade](#it-broke-after-an-upgrade) |
+| It worked until you upgraded the package, or the console says the viewer assets are from another version | [It broke after an upgrade](#it-broke-after-an-upgrade) |
 | It fails on older iPhones only | [Old browsers and iOS versions](#old-browsers-and-ios-versions) |
 | `ERESOLVE` at install, or `Can't bind to 'pdfSrc'` at build | [Angular version errors](#angular-version-errors) |
-| `window is not defined` on the server | [Server-side rendering](./server-side-rendering) |
+| `window is not defined` on the server (26.7.0 and earlier) | [Server-side rendering](./server-side-rendering) |
 
 ## The viewer files are missing
 
-**You see** the component's "Loading PDF..." spinner, and it never goes away. The Network tab
-shows a 404 for `assets/pdfjs/web/viewer.html`, and the console says:
+**You see** the error box with a message that starts `The PDF viewer did not start.` The Network
+tab shows a 404 for `assets/pdfjs/web/viewer.html`, and the console says:
 
 ```text
 Failed to load resource: the server responded with a status of 404 (Not Found)
 ```
 
-`onDocumentError` does not fire, because nothing inside the frame ever ran.
+`onDocumentError` fires with `name: 'ViewerAssetsError'` and `reason: 'http-error'`. The message
+names the status, the viewer address it requested and the usual causes:
+
+```text
+The PDF viewer did not start. The server answered HTTP 404 for the viewer page: the pdfjs assets are not being served at that path. Requested: https://app.example.com/assets/pdfjs/web/viewer.html. Usual causes: ...
+```
+
+In 26.7.0 the "Loading PDF..." spinner ran forever and `onDocumentError` did not fire.
+
+**What the component checks (26.8.0).** After it points the frame at `viewer.html`, the component
+waits for the frame's `load` event and looks at what arrived. A page that cannot be the viewer
+fails the load at once. Anything else gets `viewerReadyTimeout` milliseconds (default `10000`) to
+report ready. The clock starts when the viewer page has loaded, and the viewer reports ready before
+it opens the PDF, so neither a slow network nor a slow PDF download triggers it. Set it higher for
+very slow devices, or to `0` to switch the check off. The `reason` says what was found:
+
+| `reason` | What the frame held |
+|---|---|
+| `http-error` | The server answered the viewer address with an error status, such as 404 |
+| `app-index` | Your app's own `index.html`, from a single-page-app fallback (see [Your app shows up inside the viewer frame](#your-app-shows-up-inside-the-viewer-frame)) |
+| `not-viewer` | Some other page that is not the PDF.js viewer |
+| `engine-not-started` | `viewer.html` loaded, but PDF.js did not run within the timeout |
+| `wrapper-missing` | PDF.js ran, but `postmessage-wrapper.js` did not: the folder is incomplete or not the one from this package |
+| `not-ready` | Everything is there, and the viewer never reported ready |
+| `unreadable` | The frame can't be inspected (a network error page, or a page on another origin) |
+
+The spinner stops, the error box shows the message, and calls such as `setPage()` that were
+waiting for the viewer resolve with `success: false` and `Viewer did not start`. If the viewer
+does report ready after all, the error is withdrawn.
 
 **Why.** The component points its iframe at `assets/pdfjs/web/viewer.html`. That page and the
 rest of PDF.js sit in `node_modules/ng2-pdfjs-viewer/pdfjs`, and they only reach your build
@@ -76,7 +107,15 @@ Failed to load module script: Expected a JavaScript-or-Wasm module script but th
 ```
 
 The spinner stops, and `onDocumentError` fires with `name: 'ViewerLoadError'` and a message that
-names the file: `The PDF viewer couldn't start (Failed to load https://app.example.com/assets/pdfjs/build/pdf.mjs)`.
+names the file. Since 26.8.0 the viewer asks the server for that file once more and adds the
+cause it finds:
+
+```text
+The PDF viewer couldn't start (Failed to load https://app.example.com/assets/pdfjs/build/pdf.mjs: the server sent it with MIME type "application/octet-stream", and browsers only run module scripts served as text/javascript)
+```
+
+The name stays `ViewerLoadError` so existing checks keep working. In 26.7.0 the message stopped
+after the file name.
 
 **Why.** PDF.js ships ES modules: `build/pdf.mjs`, `build/pdf.worker.mjs` and `web/viewer.mjs`.
 A browser runs a module script only when the server labels it as JavaScript. Servers that don't
@@ -128,14 +167,23 @@ Other pages in these docs use `application/javascript` for `.mjs`. Browsers acce
 
 ## Your app shows up inside the viewer frame
 
-**You see** a copy of your application in the viewer area, often its not-found page, or a
-spinner that never ends. There is no 404 anywhere: the request for `viewer.html` returned 200.
+**You see**, since 26.8.0, the error box with `The PDF viewer did not start. The server answered
+with this application's own index.html instead of the viewer page`, and `onDocumentError` with
+`name: 'ViewerAssetsError'` and `reason: 'app-index'`. The component recognises your `index.html`
+because the frame loads one of your app's own scripts, and it blanks the frame so the second copy
+of your app stops running. A server page that isn't yours gives `reason: 'not-viewer'` and its
+title in the message. In 26.7.0 and earlier you saw a copy of your application in the viewer area,
+often its not-found page, or a spinner that never ended. There is no 404 anywhere: the request for
+`viewer.html` returned 200.
 
 Two relatives of the same problem:
 
 - A PDF that opens fine elsewhere fails with `Invalid or corrupted PDF file.`, and the console
   adds `Message: Invalid PDF structure.` The server answered the PDF's URL with your `index.html`.
 - `Failed to load module script` with a MIME type of `"text/html"`. Same cause, for a script.
+  Since 26.8.0 the `ViewerLoadError` message says so: `the server answered with an HTML page
+  (MIME type "text/html"), which is what a single-page-app fallback to index.html does for a file
+  that is not there`.
 
 **Why.** Single-page apps are usually hosted with a fallback rule that returns `index.html` for
 any URL that isn't a file. When `assets/pdfjs/web/viewer.html` isn't in the deployed output, that
@@ -186,7 +234,8 @@ Nothing opens when the component is created. In this mode the component waits fo
 ```
 
 If the browser blocks the tab, the console shows
-`ng2-pdfjs-viewer: 'externalWindow = true' requires pop-ups to be enabled.`
+`ng2-pdfjs-viewer: 'externalWindow = true' requires pop-ups to be enabled.` A load that fails in
+the new tab shows its message there, not in your page; `onDocumentError` still fires in your page.
 
 ## A relative pdfSrc returns 404
 
@@ -210,7 +259,7 @@ URL the way `<img src>` is resolved. Absolute, protocol-relative and root-relati
 `../../../docs/a.pdf`, change it when you upgrade.
 
 **Why, with a non-root `<base href>`.** Say the app is deployed under `/portal/` and built with
-`--base-href /portal/`. On 26.7.0, `assets/sample.pdf` becomes `/portal/assets/sample.pdf`, which
+`--base-href /portal/`. Since 26.7.0, `assets/sample.pdf` becomes `/portal/assets/sample.pdf`, which
 is right. A root-relative `/assets/sample.pdf` skips the base and asks for a file outside your
 app. The viewer's own address, `assets/pdfjs/web/viewer.html`, is relative too and follows the
 base href, while a `viewerFolder` that starts with `/` does not.
@@ -219,33 +268,45 @@ base href, while a `viewerFolder` that starts with `/` does not.
 
 ## The PDF is on another origin
 
-**You see** the toolbar with no pages. The console shows an uncaught
-`Error: file origin does not match viewer's`, followed by:
+**You see**, since 26.8.0, the error box and `onDocumentError` with `name: 'FetchError'` and a
+message that names the missing header:
 
 ```text
-An error occurred while loading the PDF.
-
-PDF.js v6.5.438 (build: 0a4153349)
-Message: file origin does not match viewer's
+Failed to fetch PDF: cross-origin request to https://files.example.com failed (Failed to fetch). The browser blocks it unless that server sends an Access-Control-Allow-Origin header that allows https://app.example.com.
 ```
 
-`onDocumentError` carries the message `An error occurred while loading the PDF.`
+Chrome logs its own line next to it:
 
-**Why.** The PDF.js viewer page refuses a file URL whose origin differs from its own, and it does
-so before it sends any request. The viewer page is served from your app's origin, so a string
-`pdfSrc` that points at another host, another port, a storage bucket or a CDN is rejected.
-CORS headers on that server make no difference to this check. That includes pre-signed storage
-URLs.
+```text
+Access to fetch at 'https://files.example.com/invoices/42.pdf' from origin 'https://app.example.com' has been blocked by CORS policy: No 'Access-Control-Allow-Origin' header is present on the requested resource.
+```
 
-**Fix.** Give the viewer something on your own origin. There are three ways:
+**Why.** A string `pdfSrc` on another host, another port, a storage bucket or a CDN loads since
+26.8.0, as it did up to 20.0.1, but only if that server allows your app with CORS headers. The
+component downloads such a URL itself with `fetch()` and hands the viewer a local blob, because
+the PDF.js viewer page refuses a file URL whose origin differs from its own. That has
+consequences worth knowing:
+
+- The whole file is downloaded before the first page shows. `(onProgress)` reports the download.
+- The request comes from your page, so a Content Security Policy on your page has to list the
+  PDF's origin in `connect-src`.
+- The download name comes from the last segment of the URL's path, and a `#page=2` fragment on the
+  URL still opens that page.
+
+From 25.0.0 to 26.7.0 such a URL was refused before any request was sent, CORS or not. The
+console showed an uncaught `Error: file origin does not match viewer's`, and `onDocumentError`
+carried `An error occurred while loading the PDF.`
+
+**Fix.** Add CORS headers on the PDF's server that allow your app's origin. Pre-signed storage
+URLs need them too. Or give the viewer something on your own origin:
 
 | Approach | CORS needed on the PDF's server | Trade-off |
 |---|---|---|
 | Serve or proxy the file through your own backend and pass that URL | No | The viewer fetches it itself, so range requests and streaming keep working |
-| Keep the remote URL and add `[httpHeaders]` or `[withCredentials]` | Yes | The component downloads the whole file with `fetch()` first, then shows it. `(onProgress)` reports the download |
+| Keep the remote URL, with or without `[httpHeaders]` or `[withCredentials]` | Yes | The component downloads the whole file with `fetch()` first, then shows it. `(onProgress)` reports the download |
 | Fetch it yourself and bind a `Blob`, `ArrayBuffer` or `Uint8Array` | Yes, unless you fetch through your own backend | Same as above, with your own code in charge of the request |
 
-The second row is the one for token-protected APIs:
+Token-protected APIs take the second row with a header:
 
 ```html
 <ng2-pdfjs-viewer
@@ -254,17 +315,11 @@ The second row is the one for token-protected APIs:
 </ng2-pdfjs-viewer>
 ```
 
-When CORS is missing on that path, Chrome logs the usual line and the component reports it too,
-with `name: 'FetchError'` and the message `Failed to fetch PDF: Failed to fetch`:
-
-```text
-Access to fetch at 'https://files.example.com/invoices/42.pdf' from origin 'https://app.example.com' has been blocked by CORS policy: No 'Access-Control-Allow-Origin' header is present on the requested resource.
-```
-
 An `Authorization` header makes the browser send a preflight request, so the server has to allow
-that header as well as your origin. Code for the `Blob` and `ArrayBuffer` route is in
-[Display a PDF in Angular](./display-pdf-in-angular), and the [FAQ](../faq) has a bucket CORS
-configuration.
+that header as well as your origin. When the server answers with an error status instead, the
+message is `Failed to fetch PDF: HTTP 403 Forbidden` or similar. Code for the `Blob` and
+`ArrayBuffer` route is in [Display a PDF in Angular](./display-pdf-in-angular), and the
+[FAQ](../faq) has a bucket CORS configuration.
 
 ## Content Security Policy
 
@@ -299,9 +354,11 @@ WebAssembly.instantiateStreaming(): Compiling or instantiating WebAssembly modul
   `Applying inline style violates the following Content Security Policy directive`.
   Angular's fix is the `ngCspNonce` attribute on your root element, with the same nonce in
   `style-src`. This applies to every Angular component with styles, not only this one.
-- **`connect-src` for anything your page fetches.** With `httpHeaders` or `withCredentials` the
-  component downloads the PDF from your page, so the PDF's origin has to be listed. The same goes
-  for the endpoint in `aiAssistantConfig`, and for requests you make to build a `Blob`.
+- **`connect-src` for anything your page fetches.** With `httpHeaders` or `withCredentials`, and
+  since 26.8.0 for any `pdfSrc` on another origin, the component downloads the PDF from your page,
+  so the PDF's origin has to be listed. The same goes for the endpoint in `aiAssistantConfig`, and
+  for requests you make to build a `Blob`. A `data:` URL in `pdfSrc` needs nothing here: since
+  26.8.0 the component decodes it without a request.
 
 This header was checked with a string `pdfSrc` on the app's own origin, and produced no
 violations from the component or the viewer:
@@ -317,12 +374,46 @@ Three smaller points:
 
 - A `style="height: 800px"` attribute, as used in the examples in these docs, is an inline style
   too. Under a strict `style-src`, give the wrapper its height from a stylesheet class instead.
+  The component's own `iframeBorder` is applied through a style binding, which a strict
+  `style-src` allows.
 - `customCSS` needs no nonce. Since 26.5.0 it is applied as a constructable stylesheet, and the
   `cspNonce` input is ignored.
 - Chrome prints this warning for every viewer:
   `An iframe which has both allow-scripts and allow-same-origin for its sandbox attribute can escape its sandboxing.`
   That is expected: the viewer has to be same-origin and has to run scripts. The sandbox limits
   what links and navigation can do; it is not a wall around hostile content.
+
+## The error box over the viewer
+
+**You see** a box over the viewer area titled "Error Loading PDF", with a message and a close
+button. Since 26.8.0 every failed load shows it: a missing or damaged file (with PDF.js's own
+message, such as `Missing PDF file.`), a `FetchError`, a `ViewerAssetsError`. It has
+`role="alert"` and follows the dark theme. A password prompt is not a failure and shows no box.
+Up to 20.0.1 the viewer showed a red error bar instead; from 25.0.0 to 26.7.0 a failed load showed
+nothing unless `errorOverride` was true.
+
+**Change the text.** `errorMessage` on its own is added after PDF.js's message. With
+`[errorOverride]="true"`, or with `[errorAppend]="false"`, it replaces the message. In 26.7.0,
+`errorMessage` with `errorOverride` was still appended, because `errorAppend` defaults to `true`.
+
+**Use your own markup.** `customErrorTpl` replaces the box's contents and receives `errorMessage`,
+`errorName` and `errorClass`. Since 26.8.0 it shows without `errorOverride`.
+
+**Show nothing.** `[showErrorOverlay]="false"` draws no box, for an app that reports the failure
+itself from `(onDocumentError)`. `dismissError()` closes the box from code, as its close button
+does; the next failed load shows it again.
+
+```html
+<ng2-pdfjs-viewer
+  pdfSrc="assets/sample.pdf"
+  [showErrorOverlay]="false"
+  (onDocumentError)="showBanner($event.message)">
+</ng2-pdfjs-viewer>
+```
+
+In `externalWindow` mode the box is not used: the message shows in the new window. The
+[Error-Display-Examples](https://github.com/intbot/ng2-pdfjs-viewer/blob/master/Error-Display-Examples.md)
+page has more templates.
 
 ## Event handlers never run
 
@@ -363,11 +454,18 @@ export class ReportComponent {
 You don't need your own `window.addEventListener('message', ...)`, and you don't need to set
 `viewerId`: the component generates one and matches each message to the iframe it came from.
 
+`onDocumentLoad` carries the page count since 26.8.0 (25.0.0 to 26.7.0 emitted `undefined`). It
+fires once PDF.js has set the first view, after the first `onScaleChange` and `onPageChange`, so a
+zoom or page you set in the handler stays.
+
 If the handlers stay silent, it is one of these:
 
-1. **`externalWindow` is on.** The viewer runs in another tab, and neither route reaches it. No
-   output fires and methods such as `setPage()` never take effect. The console says so:
+1. **`externalWindowOptions` contains `noopener` or `noreferrer`.** The browser then gives your
+   page no handle to the new tab, so no output fires and methods resolve with `success: false`.
+   The console warns once. Without those tokens, outputs and methods reach an external window
+   since 26.8.0; from 25.0.0 to 26.7.0 none did, and the console said
    `PdfJsViewer: programmatic actions and event relays are not available in externalWindow mode - the postMessage channel only connects to the embedded iframe viewer.`
+   [External window](../features/external-window) has the details.
 2. **The viewer never started.** No viewer, no events. Work through the first three sections of
    this page, and bind `(onDocumentError)` next to `(onDocumentLoad)` so a failed load isn't
    silent.
@@ -375,7 +473,9 @@ If the handlers stay silent, it is one of these:
    origin: the component reads objects inside the frame, and the viewer's script only posts
    messages to its own origin. A `viewerFolder` on a CDN host breaks them. Host the folder with
    the app.
-4. **The viewer is hidden with `display: none`.** The [FAQ](../faq) covers that case.
+4. **The viewer is hidden with `display: none`.** The [FAQ](../faq) covers that case. Since
+   26.8.0 a viewer that loaded while hidden gets the right zoom and page when it is shown, with an
+   extra `onScaleChange` and `onPageChange` at that moment.
 
 `onIdle` has one quirk. The viewer only watches for inactivity when something is subscribed to
 `onIdle` at the moment the viewer starts a document, so bind it in the template.
@@ -383,10 +483,17 @@ If the handlers stay silent, it is one of these:
 ## It broke after an upgrade
 
 **You see** a problem that appears right after a deploy that bumped `ng2-pdfjs-viewer`, affects
-some users and not others, and goes away for anyone who does a hard reload. I can't give you one
-error text for it, because the symptom depends on which files a cache kept. When the PDF.js
-version changed between the two releases, PDF.js itself can say so. These two messages are in
-the bundled files:
+some users and not others, and goes away for anyone who does a hard reload. Since 26.8.0 the
+console names it, once per page:
+
+```text
+ng2-pdfjs-viewer: the viewer assets served from "assets/pdfjs" are older than this check (they report no version, so 26.7.0 or earlier), but the installed package is 26.8.0. Copy the pdfjs folder from node_modules/ng2-pdfjs-viewer again (the "assets" entry in angular.json does it on every build) and clear the browser, CDN and service-worker caches for that folder. The viewer is left running, but it can misbehave until both sides are the same version.
+```
+
+Assets from 26.8.0 or later report their version, and the message says `are from version ...`
+instead. The rest of the symptom depends on which files a cache kept. When the PDF.js version
+changed between the two releases, PDF.js itself can say so too. These two messages are in the
+bundled files:
 
 ```text
 The API version "..." does not match the Worker version "...".
@@ -399,19 +506,44 @@ keep the same names from release to release. A browser or CDN cache can therefor
 component with an old `viewer.html`, `viewer.mjs`, `postmessage-wrapper.js`, `pdf.mjs` or
 `pdf.worker.mjs`.
 
-What the library does about it today is narrow, and you should know its edges:
+What the library does about it, and where that stops:
 
+- The build stamps the package version into the component and into `postmessage-wrapper.js`,
+  which reports it when the viewer starts. On a mismatch the component logs the message above
+  and emits `onViewerAssetsMismatch` with `{ componentVersion, assetsVersion, message }`;
+  `assetsVersion` is `null` for assets from 26.7.0 or earlier. The viewer keeps running. The check
+  is new in 26.8.0 and addresses [#466](https://github.com/intbot/ng2-pdfjs-viewer/issues/466).
 - In development mode the component adds a timestamp parameter to the `viewer.html` address, so
-  `ng serve` always asks for that page again. The page's scripts and styles get no such parameter.
-- In a production build it adds nothing. The addresses are stable and cacheable.
-- The component and the viewer files do not compare versions with each other. PDF.js checks its
-  own three pieces, which is where the two messages above come from.
+  `ng serve` always asks for that page again.
+- In a production build, since 26.8.0, the address carries `&v=` and the package version, so
+  `viewer.html` itself is fetched again after an upgrade. The scripts and styles that page loads
+  keep their fixed names and are not covered; the version check is what catches those. 26.7.0
+  and earlier added nothing in production.
+- PDF.js checks its own three pieces, which is where the two messages above come from.
+
+To send a mismatch to your error tracking:
+
+```html
+<ng2-pdfjs-viewer
+  pdfSrc="assets/sample.pdf"
+  (onViewerAssetsMismatch)="assetsMismatch($event)">
+</ng2-pdfjs-viewer>
+```
+
+```typescript
+import { ViewerAssetsMismatch } from 'ng2-pdfjs-viewer';
+
+assetsMismatch(mismatch: ViewerAssetsMismatch) {
+  this.errorTracker.warn(mismatch.message); // your own logging service
+}
+```
 
 It is also easy to cache these files for longer than you meant to. The `server.ts` that Angular
 CLI 22 generates for an SSR app serves the whole browser folder with `maxAge: '1y'`, and that
 folder includes `assets/pdfjs`.
 
-**Fix.** This is hosting configuration; 26.7.0 has no built-in answer for production. Pick one:
+**Fix.** The version check tells you it happened; preventing it is hosting configuration. Pick
+one:
 
 Make the browser revalidate the folder. `no-cache` still lets it reuse a file after the server
 confirms it hasn't changed.
@@ -429,12 +561,12 @@ upgrade:
 {
   "glob": "**/*",
   "input": "node_modules/ng2-pdfjs-viewer/pdfjs",
-  "output": "/assets/pdfjs-26.7.0"
+  "output": "/assets/pdfjs-26.8.0"
 }
 ```
 
 ```html
-<ng2-pdfjs-viewer viewerFolder="assets/pdfjs-26.7.0" pdfSrc="assets/sample.pdf"></ng2-pdfjs-viewer>
+<ng2-pdfjs-viewer viewerFolder="assets/pdfjs-26.8.0" pdfSrc="assets/sample.pdf"></ng2-pdfjs-viewer>
 ```
 
 If a CDN sits in front of the app, purge `/assets/pdfjs/*` as part of each deploy.
@@ -451,9 +583,9 @@ The README states the floor:
 For Chrome and other Chromium browsers the changelog puts it this way: "the practical floor for
 the modern build is about Chrome 125, where CSS `round()` sets the limit and no polyfill helps."
 
-**You see**, on a browser below the floor, a spinner that stops and no pages. `onDocumentError`
-arrives with `name: 'UnsupportedBrowser'` and a message that starts
-`This browser can't run the PDF viewer`.
+**You see**, on a browser below the floor, a spinner that stops and no pages, and since 26.8.0
+the error box with the message. `onDocumentError` arrives with `name: 'UnsupportedBrowser'` and a
+message that starts `This browser can't run the PDF viewer`.
 
 **Fix.** There is no setting that makes PDF.js 6 run there. Show those users something useful:
 
@@ -470,7 +602,8 @@ failed(error: DocumentError) {
 ```
 
 [Loading documents](../features/loading-documents) shows the same check inside a
-`customErrorTpl`, which also needs `[errorOverride]="true"`.
+`customErrorTpl`. Since 26.8.0 the template shows on its own; 26.7.0 and earlier also needed
+`[errorOverride]="true"`.
 
 If Safari or iOS 17 and later fails, check your package version before anything else. 26.5.1
 fixed several start-up and drawing problems on Safari 17.0 to 18.3.

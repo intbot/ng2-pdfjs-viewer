@@ -78,10 +78,11 @@ Use Angular templates for loading and error states:
 <ng2-pdfjs-viewer
   pdfSrc="assets/sample.pdf"
   [customSpinnerTpl]="loadingTemplate"
-  [errorOverride]="true"
   [customErrorTpl]="errorTemplate">
 </ng2-pdfjs-viewer>
 ```
+
+Since 26.8.0 `customErrorTpl` shows whenever a load fails. On 26.7.0 and earlier 26.x releases, add `[errorOverride]="true"` as well; without it the template never shows.
 
 ```typescript title="custom-templates.component.ts"
 import { Component } from '@angular/core';
@@ -133,7 +134,7 @@ Listen to PDF viewer events for better user experience:
 <ng2-pdfjs-viewer
   pdfSrc="assets/sample.pdf"
   [showSpinner]="true"
-  (onDocumentLoad)="onDocumentLoad()"
+  (onDocumentLoad)="onDocumentLoad($event)"
   (onDocumentError)="onDocumentError($event)"
   (onPageChange)="onPageChange($event)"
   (onScaleChange)="onScaleChange($event)"
@@ -166,9 +167,11 @@ export class EventHandlingComponent {
   documentTitle = '';
   hasOutline = false;
 
-  onDocumentLoad() {
+  // The page count (26.8.0 and later; earlier 25.x and 26.x releases emit undefined)
+  onDocumentLoad(pages: number) {
+    this.totalPages = pages;
     this.status = 'Document loaded successfully!';
-    console.log('PDF loaded successfully!');
+    console.log(`PDF loaded: ${pages} pages`);
   }
 
   onDocumentError(error: any) {
@@ -192,7 +195,8 @@ export class EventHandlingComponent {
   }
 
   onOutlineLoaded(event: DocumentOutline) {
-    this.hasOutline = event.items && event.items.length > 0;
+    // items holds the outline tree (DocumentOutlineItem[]) since 26.8.0; it was always empty before
+    this.hasOutline = (event.items?.length ?? 0) > 0;
     console.log('Document outline loaded:', event.items);
   }
 }
@@ -235,6 +239,8 @@ export class DynamicLoadingComponent {
     { name: 'Sample 1', src: 'assets/sample1.pdf' },
     { name: 'Sample 2', src: 'assets/sample2.pdf' },
     { name: 'Sample 3', src: 'assets/sample3.pdf' },
+    // Another origin: loads since 26.8.0, if that server sends CORS headers for your origin.
+    // The component downloads the whole file first (onProgress reports it).
     { name: 'Remote PDF', src: 'https://mozilla.github.io/pdf.js/web/compressed.tracemonkey-pldi-09.pdf' }
   ];
 
@@ -268,6 +274,7 @@ Use convenience configuration objects for cleaner, more maintainable code:
 
 ```html title="advanced-config.component.html"
 <ng2-pdfjs-viewer
+  #pdfViewer
   pdfSrc="assets/sample.pdf"
   [showSpinner]="true"
   [theme]="'dark'"
@@ -291,17 +298,17 @@ Use convenience configuration objects for cleaner, more maintainable code:
 
 ```typescript title="advanced-config.component.ts"
 import { Component, ViewChild } from '@angular/core';
-import { Ng2PdfjsViewerComponent } from 'ng2-pdfjs-viewer';
+import { PdfJsViewerComponent } from 'ng2-pdfjs-viewer';
 
 @Component({
   selector: 'app-advanced-config',
   templateUrl: './advanced-config.component.html'
 })
 export class AdvancedConfigComponent {
-  @ViewChild('pdfViewer') pdfViewer!: Ng2PdfjsViewerComponent;
+  @ViewChild('pdfViewer') pdfViewer!: PdfJsViewerComponent;
 
   // Convenience configuration objects
-  groupVisibility = {
+  controlVisibility = {
     download: true,
     print: true,
     find: true,
@@ -311,11 +318,11 @@ export class AdvancedConfigComponent {
     annotations: false
   };
 
-  controlVisibility = {
-    showToolbarLeft: true,
-    showToolbarMiddle: true,
-    showToolbarRight: true,
-    showSidebar: true
+  groupVisibility = {
+    toolbarLeft: true,
+    toolbarMiddle: true,
+    toolbarRight: true,
+    sidebar: true
   };
 
   autoActions = {
@@ -339,7 +346,9 @@ export class AdvancedConfigComponent {
     responsiveBreakpoint: 768
   };
 
-  // Method calls
+  // Method calls. Actions resolve with { success, error } instead of rejecting:
+  // since 26.8.0 a page outside the document, an invalid zoom, or a print or
+  // download blocked by contentProtection resolves with success: false.
   async downloadPdf() {
     try {
       const result = await this.pdfViewer.triggerDownload();
@@ -389,8 +398,8 @@ export class AdvancedConfigComponent {
     console.log('Document loaded successfully!');
   }
 
-  onPageChange(event: any) {
-    console.log(`Page changed to: ${event.pageNumber}`);
+  onPageChange(page: number) {
+    console.log(`Page changed to: ${page}`);
   }
 }
 ```
@@ -494,6 +503,7 @@ Use Angular's two-way binding syntax for properties that support it:
 ```html title="two-way-binding.component.html"
 <ng2-pdfjs-viewer
   pdfSrc="assets/sample.pdf"
+  [(page)]="currentPage"
   [(zoom)]="currentZoom"
   [(cursor)]="currentCursor"
   [(scroll)]="currentScroll"
@@ -520,7 +530,6 @@ Use Angular's two-way binding syntax for properties that support it:
     <mat-select [(value)]="currentCursor">
       <mat-option value="select">Select</mat-option>
       <mat-option value="hand">Hand</mat-option>
-      <mat-option value="zoom">Zoom</mat-option>
     </mat-select>
   </mat-form-field>
 
@@ -546,6 +555,7 @@ import { Component } from '@angular/core';
 })
 export class TwoWayBindingComponent {
   // Two-way bound properties
+  currentPage = 1;
   currentZoom = 'auto';
   currentCursor = 'select';
   currentScroll = 'vertical';
@@ -572,6 +582,12 @@ export class TwoWayBindingComponent {
   }
 }
 ```
+
+A few details about the values:
+
+- `[(page)]` needs 26.8.0 or later, which added the `pageChange` output. It follows the page the reader scrolls to, and writing the page the viewer is already on leaves the scroll position alone; call `setPage()` to jump to the top of a page.
+- `zoom` takes a named value, a scale factor (`'1.5'` is 150%) or a percentage (`'150%'`). Since 26.8.0 a bare number above 25 is also a percentage, so `'150'` is 150%. Once the viewer has applied a numeric zoom, `zoomChange` reports it as a scale factor, so after choosing 150% `currentZoom` ends up as `'1.5'`.
+- `cursor` is `select` or `hand`; PDF.js has no zoom tool. Since 26.8.0 the one-letter forms from 20.x work too, in either case: `H` and `S` for the cursor, `V`, `H`, `W` and `P` for scroll, `N`, `O` and `E` for spread. The change events carry the full name.
 
 ## Auto Actions Example
 
@@ -653,7 +669,7 @@ Implement comprehensive error handling with custom templates:
   <div class="error-container">
     <mat-icon class="error-icon">error_outline</mat-icon>
     <h2>Failed to Load PDF</h2>
-    <p class="error-message">{{ error }}</p>
+    <p class="error-message">{{ customErrorMessage || error }}</p>
     <div class="error-actions">
       <button mat-button (click)="retry()">Retry</button>
       <button mat-button (click)="loadFallback()">Load Fallback</button>
@@ -664,13 +680,13 @@ Implement comprehensive error handling with custom templates:
 <ng2-pdfjs-viewer
   [pdfSrc]="currentPdf"
   [showSpinner]="true"
-  [errorOverride]="true"
   [customErrorTpl]="errorTemplate"
-  [errorMessage]="customErrorMessage"
   (onDocumentError)="onDocumentError($event)"
   (onDocumentLoad)="onDocumentLoad()">
 </ng2-pdfjs-viewer>
 ```
+
+The template shows the component's own `customErrorMessage`, worked out in `onDocumentError`, and falls back to the viewer's message (`let-error="errorMessage"`). `[errorMessage]` is left unbound on purpose: since 26.8.0, `[errorMessage]` with `[errorOverride]="true"` replaces the viewer's text, including the `message` that `onDocumentError` reports for a failed download, so the checks below would end up reading your own text. On 26.7.0 and earlier 26.x releases, add `[errorOverride]="true"` so the template shows at all.
 
 ```typescript title="error-handling.component.ts"
 import { Component } from '@angular/core';
@@ -692,7 +708,8 @@ export class ErrorHandlingComponent {
     // Customize error message based on error type
     if (error.message.includes('404')) {
       this.customErrorMessage = 'The requested PDF file was not found. Please check the file path.';
-    } else if (error.message.includes('CORS')) {
+    } else if (error.name === 'FetchError' && error.message.includes('Access-Control-Allow-Origin')) {
+      // 26.8.0+: a URL on another origin whose server sends no CORS headers
       this.customErrorMessage = 'Cross-origin request blocked. Please ensure CORS is properly configured.';
     } else if (error.message.includes('password')) {
       this.customErrorMessage = 'This PDF is password protected. Please provide the correct password.';

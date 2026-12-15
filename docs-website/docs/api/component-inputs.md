@@ -2,7 +2,7 @@
 
 Complete reference for all ng2-pdfjs-viewer component input properties.
 
-As of 26.7.0 the component declares 101 `@Input()` properties. Nine of them are deprecated aliases, listed under [Deprecated Properties](#deprecated-properties).
+As of 26.8.0 the component declares 107 `@Input()` properties. Thirteen of them are deprecated aliases, listed under [Deprecated Properties](#deprecated-properties).
 
 ## Basic Configuration
 
@@ -11,11 +11,17 @@ As of 26.7.0 the component declares 101 `@Input()` properties. Nine of them are 
 #### `pdfSrc`
 - **Type**: `string | Blob | Uint8Array | ArrayBuffer`
 - **Default**: `undefined`
-- **Description**: The source of the PDF document to display. A relative string URL is resolved against the app's base URL, the way `<img src>` is. Changing a bound `[pdfSrc]` after load reloads the viewer with the new document. There is no `pdfSrcChange` output.
+- **Description**: The source of the PDF document to display. A relative string URL is resolved against the app's base URL, the way `<img src>` is. A string is requested exactly as written, the way `fetch()` requests it: `+` stays `+` and `%26` stays `%26`. The one exception is a string that is entirely `encodeURIComponent()` output (with an escaped `:`, `/` or `?`), which is decoded once first, so 20.x code that encoded its URL still loads. A URL on another origin is downloaded by the component with `fetch()` and handed to the viewer as a blob: its server must send CORS headers, a strict CSP must allow its origin in `connect-src`, and the whole file downloads before the first page shows (25.0.0 to 26.7.0 refused such URLs). A `data:` URL is decoded in the browser with no network request. Changing a bound `[pdfSrc]` after load reloads the viewer with the new document. There is no `pdfSrcChange` output. See [Loading Documents](../features/loading-documents).
 
 ```typescript
 // String URL
 pdfSrc = "assets/sample.pdf";
+
+// URL on another origin: its server must send Access-Control-Allow-Origin
+pdfSrc = "https://my-bucket.s3.amazonaws.com/reports/q3.pdf";
+
+// data: URL, decoded in the browser
+pdfSrc = "data:application/pdf;base64,JVBERi0xLjcK...";
 
 // Blob object
 pdfSrc = new Blob([pdfData], { type: 'application/pdf' });
@@ -41,7 +47,7 @@ this.pdfViewer.refresh();
 #### `showSpinner`
 - **Type**: `boolean`
 - **Default**: `true`
-- **Description**: Whether to show loading spinner while PDF loads
+- **Description**: Whether to show loading spinner while PDF loads. It shows from the moment a `pdfSrc` is set until the document loads or fails. With no `pdfSrc` the viewer area stays empty (26.x before 26.8.0 showed a "Loading PDF..." that never went away).
 
 ```html
 <ng2-pdfjs-viewer [showSpinner]="true"></ng2-pdfjs-viewer>
@@ -50,7 +56,7 @@ this.pdfViewer.refresh();
 #### `viewerId`
 - **Type**: `string`
 - **Default**: `'ng2-pdfjs-viewer-ID{increment}'`
-- **Description**: Unique identifier for the viewer instance
+- **Description**: Unique identifier for the viewer instance. It travels URL-encoded in the viewer URL, so any characters are safe (before 26.8.0 a `#` or `&` in it broke the file parameter).
 
 ```typescript
 viewerId = 'my-custom-viewer-id';
@@ -59,7 +65,7 @@ viewerId = 'my-custom-viewer-id';
 #### `viewerFolder`
 - **Type**: `string`
 - **Default**: `undefined` (the viewer loads from `assets/pdfjs`)
-- **Description**: Custom PDF.js folder path for custom builds. The viewer page is loaded from `{viewerFolder}/web/viewer.html`.
+- **Description**: Custom PDF.js folder path for custom builds. The viewer page is loaded from `{viewerFolder}/web/viewer.html`, which must be on your app's own origin. If nothing usable answers there, the load fails with a `ViewerAssetsError` (see [`viewerReadyTimeout`](#viewerreadytimeout)).
 
 ```typescript
 viewerFolder = 'assets/custom-pdfjs';
@@ -68,7 +74,7 @@ viewerFolder = 'assets/custom-pdfjs';
 #### `externalWindow`
 - **Type**: `boolean`
 - **Default**: `false`
-- **Description**: Open PDF viewer in external window. Pair with [`target`](#target) and [`externalWindowOptions`](#externalwindowoptions). Programmatic actions (`setPage()`, `triggerPrint()` and the other queued methods) and relayed events are not available in this mode, because the message channel only connects to the embedded iframe viewer. The component logs one console warning when an action is attempted.
+- **Description**: Open PDF viewer in external window. Pair with [`target`](#target) and [`externalWindowOptions`](#externalwindowoptions). Since 26.8.0 inputs, outputs, methods and two-way bindings reach the pop-up through `window.opener` (in 26.x before that, nothing did). A method called while no window is open (before it opens, after the reader closes it, after the browser blocks it) resolves at once with `success: false` and a reason. With `noopener` or `noreferrer` in `externalWindowOptions` there is no channel, and only the options that fit in the viewer URL apply. Custom toolbar and sidebar templates, page overlays and the AI panel don't appear in a pop-up. See [External Window](../features/external-window).
 
 ```typescript
 externalWindow = true;
@@ -77,7 +83,7 @@ externalWindow = true;
 #### `downloadFileName`
 - **Type**: `string`
 - **Default**: `undefined`
-- **Description**: Custom filename for PDF downloads
+- **Description**: Custom filename for PDF downloads. `.pdf` is added when the name doesn't end in it, in any case: `"X.PDF"` stays `"X.PDF"` (before 26.8.0 it became `"X.PDF.pdf"`). Without this input, a document the component downloaded itself (a URL on another origin, or one loaded with `httpHeaders` or `withCredentials`) is named after the last segment of its URL when that ends in `.pdf` or has no extension, and a `data:` URL saves as `document.pdf`.
 
 ```typescript
 downloadFileName = 'my-document.pdf';
@@ -104,10 +110,20 @@ useOnlyCssZoom = true;
 #### `diagnosticLogs`
 - **Type**: `boolean`
 - **Default**: `false`
-- **Description**: Enable diagnostic logging for debugging
+- **Description**: Enable diagnostic logging for debugging. Since 26.8.0 the viewer's own logging stays on after a reload, and the setting reaches an external window too.
 
 ```typescript
 diagnosticLogs = true; // Enable in development
+```
+
+#### `viewerReadyTimeout`
+- **Type**: `number`
+- **Default**: `10000`
+- **Description**: How long, in milliseconds, the viewer page may take to report ready before the load fails with an `onDocumentError` named `ViewerAssetsError`. `0` turns the check off. Added in 26.8.0; before that, missing or broken assets left a spinner that never stopped. The clock starts at the frame's load event, not when the page was requested, and the PDF download doesn't count (the viewer reports ready before it opens the document), so a slow network doesn't trip it. A page that plainly isn't the viewer (an HTTP error, your app's own `index.html` from a single-page-app fallback) fails at once without waiting. If the viewer reports ready after the timeout, the error is withdrawn. The error's `reason` says what was found; see [`onDocumentError`](./component-outputs#ondocumenterror).
+
+```html
+<!-- Give a slow kiosk device more time -->
+<ng2-pdfjs-viewer pdfSrc="assets/sample.pdf" [viewerReadyTimeout]="30000"></ng2-pdfjs-viewer>
 ```
 
 ## Individual Control Properties
@@ -126,7 +142,7 @@ showOpenFile = false; // Hide open file button
 #### `showDownload`
 - **Type**: `boolean`
 - **Default**: `true`
-- **Description**: Show/hide the download button
+- **Description**: Show/hide the download button. [`contentProtection`](#contentprotection) with `blockDownload: true` also hides it; whichever of the two hides the button wins.
 
 ```typescript
 showDownload = true;
@@ -135,7 +151,7 @@ showDownload = true;
 #### `showPrint`
 - **Type**: `boolean`
 - **Default**: `true`
-- **Description**: Show/hide the print button
+- **Description**: Show/hide the print button. [`contentProtection`](#contentprotection) with `blockPrint: true` also hides it; whichever of the two hides the button wins.
 
 ```typescript
 showPrint = true;
@@ -209,18 +225,18 @@ printOnLoad = true; // Auto-print on load
 ```
 
 #### `rotateCW`
-- **Type**: `boolean`
+- **Type**: `boolean | string`
 - **Default**: `false`
-- **Description**: Automatically rotate clockwise on load
+- **Description**: Automatically rotate clockwise on load. A static `rotateCW="true"` or a bare `rotateCW` attribute counts as `true`; reading the property gives a boolean. The 20.x name `rotatecw` is accepted as a deprecated alias.
 
 ```typescript
 rotateCW = true; // Auto-rotate clockwise
 ```
 
 #### `rotateCCW`
-- **Type**: `boolean`
+- **Type**: `boolean | string`
 - **Default**: `false`
-- **Description**: Automatically rotate counter-clockwise on load
+- **Description**: Automatically rotate counter-clockwise on load. Takes the same values as `rotateCW`. The 20.x name `rotateccw` is accepted as a deprecated alias.
 
 ```typescript
 rotateCCW = true; // Auto-rotate counter-clockwise
@@ -229,7 +245,7 @@ rotateCCW = true; // Auto-rotate counter-clockwise
 #### `showLastPageOnLoad`
 - **Type**: `boolean`
 - **Default**: `false`
-- **Description**: Show last page instead of first page on load
+- **Description**: Show last page instead of first page on load. Since 26.8.0 it also wins over a page remembered from the last visit ([`rememberLastView`](#rememberlastview)).
 
 ```typescript
 showLastPageOnLoad = true; // Start at last page
@@ -242,7 +258,7 @@ showLastPageOnLoad = true; // Start at last page
 #### `namedDest`
 - **Type**: `string`
 - **Default**: `undefined`
-- **Description**: Navigate to a named destination in the PDF
+- **Description**: Navigate to a named destination in the PDF. A name the document doesn't have is ignored with a console warning. The 20.x name `nameddest` is accepted as a deprecated alias.
 
 ```typescript
 namedDest = 'page.5'; // Go to page 5
@@ -253,19 +269,22 @@ namedDest = 'chapter.1'; // Go to chapter 1
 
 ### Custom Error Display
 
+A document that fails to load is shown in the viewer area by default, with PDF.js's own message (for example "Missing PDF file."), and reported through [`onDocumentError`](./component-outputs#ondocumenterror). The inputs below change the text or turn the display off. They apply the same way to PDF.js load failures, a `FetchError` and a `ViewerAssetsError`. A password prompt is not an error.
+
 #### `errorOverride`
 - **Type**: `boolean`
 - **Default**: `false`
-- **Description**: Show the component's own error overlay when a document fails to load. The overlay renders `customErrorTpl` when one is set, otherwise a built-in message.
+- **Description**: With `errorMessage` set, `true` replaces PDF.js's message with `errorMessage`, whatever `errorAppend` says. Without `errorMessage` it changes nothing. With both set, `onDocumentError.message` for a `FetchError` or `ViewerAssetsError` is your text. Changed in 26.8.0: in 26.x before that, this input was what switched the error overlay on, and `errorMessage` was appended even with it.
 
 ```typescript
-errorOverride = true; // Show the component's error overlay
+errorOverride = true;
+errorMessage = 'This document could not be opened.'; // replaces PDF.js's text
 ```
 
 #### `errorAppend`
 - **Type**: `boolean`
 - **Default**: `true`
-- **Description**: Only used when `errorMessage` is set. `true` appends `errorMessage` to the viewer's error text; `false` replaces the text with it.
+- **Description**: Only used when `errorMessage` is set and `errorOverride` is `false`. `true` appends `errorMessage` to PDF.js's message; `false` replaces the message with it.
 
 ```typescript
 errorAppend = false; // Replace default error message
@@ -274,10 +293,23 @@ errorAppend = false; // Replace default error message
 #### `errorMessage`
 - **Type**: `string`
 - **Default**: `undefined`
-- **Description**: Custom error message to display
+- **Description**: Your own error text. On its own it is appended to PDF.js's message ("Missing PDF file. Failed to load document. Please try again."). With `[errorOverride]="true"` or `[errorAppend]="false"` it replaces the message.
 
 ```typescript
 errorMessage = 'Failed to load document. Please try again.';
+```
+
+#### `showErrorOverlay`
+- **Type**: `boolean`
+- **Default**: `true`
+- **Description**: Whether a failed load is drawn in the viewer area. The overlay shows the error text (or your [`customErrorTpl`](#customerrortpl)), has `role="alert"`, follows the dark theme, and has a close button that calls [`dismissError()`](./component-methods#dismisserror). Set it to `false` when your app shows its own message from `onDocumentError`; nothing is drawn then, `customErrorTpl` included. In external-window mode it controls the error bar in the pop-up. Added in 26.8.0; in 26.x before that, nothing showed unless `errorOverride` was `true`.
+
+```html
+<ng2-pdfjs-viewer
+  [pdfSrc]="src"
+  [showErrorOverlay]="false"
+  (onDocumentError)="showMyBanner($event)">
+</ng2-pdfjs-viewer>
 ```
 
 ## Display Configuration
@@ -291,6 +323,8 @@ errorMessage = 'Failed to load document. Please try again.';
   those bindings, so setting it back to `false` restores whatever they were. The
   pages still render inside an iframe with its own scroll container; use
   [`pageOverlayTpl`](#pageoverlaytpl) when you need per-page DOM in the host app.
+  Since 26.8.0 a runtime change to `[showToolbar]` or `[showSidebar]` no longer
+  brings the toolbar or sidebar back while `chromeless` is on.
 
 ```html
 <ng2-pdfjs-viewer pdfSrc="assets/doc.pdf" [chromeless]="true"></ng2-pdfjs-viewer>
@@ -466,7 +500,7 @@ iframeTitle = 'User Manual - Chapter 3';
 #### `themeConfig`
 - **Type**: `ThemeConfig`
 - **Default**: `undefined`
-- **Description**: Advanced theme configuration object. Sets the individual theme inputs in one binding; keys you leave out are not changed. The setter copies every key below except `iframeTitle`, so bind the [`iframeTitle`](#iframetitle) input directly.
+- **Description**: Advanced theme configuration object. Sets the individual theme inputs in one binding; keys you leave out are not changed. Since 26.8.0 the setter copies `iframeTitle` too (earlier releases skipped it).
 
 ```typescript
 interface ThemeConfig {
@@ -484,7 +518,7 @@ interface ThemeConfig {
   borderRadius?: string;
   customCSS?: string;
   cspNonce?: string;  // Ignored since 26.5.0
-  iframeTitle?: string;  // Declared on the type, not applied by the setter
+  iframeTitle?: string;  // Applied since 26.8.0
 }
 
 themeConfig: ThemeConfig = {
@@ -498,7 +532,7 @@ themeConfig: ThemeConfig = {
 
 ## Convenience Configuration Objects
 
-Each object input copies the keys you set onto the matching individual inputs. Keys you leave out keep their current value. These inputs are write-only: they have a setter and no getter.
+Each object input copies the keys you set onto the matching individual inputs. Keys you leave out keep their current value. These inputs are write-only: they have a setter and no getter. A `null` or `undefined` value, such as an `async` pipe before its first emission, is ignored and the individual inputs keep their values (before 26.8.0 it threw). The same holds for `themeConfig`, `errorHandling`, `viewerConfig` and `layoutConfig`.
 
 ### Group Visibility
 
@@ -604,7 +638,7 @@ autoActions: AutoActionConfig = {
 #### `customErrorTpl`
 - **Type**: `TemplateRef<any>`
 - **Default**: `undefined`
-- **Description**: Custom Angular template for error display. Only shown when `errorOverride` is `true`. The template receives `errorMessage`, `errorName` (`UnsupportedBrowser`, `ViewerLoadError`, `FetchError`, or PDF.js's error name) and `errorClass`.
+- **Description**: Custom Angular template for error display, drawn in place of the built-in error overlay whenever a load fails. Since 26.8.0 it shows without `errorOverride` (26.7.0 and earlier needed `[errorOverride]="true"`); [`showErrorOverlay`](#showerroroverlay) set to `false` hides it. The template receives `errorMessage` (after `errorMessage`/`errorOverride`/`errorAppend` are applied), `errorName` (`UnsupportedBrowser`, `ViewerLoadError`, `ViewerAssetsError`, `FetchError`, or PDF.js's error name) and `errorClass`. The overlay's close button is part of the built-in display; a custom template that wants one calls [`dismissError()`](./component-methods#dismisserror).
 
 ```html
 <ng-template #errorTemplate let-errorName="errorName" let-errorMessage="errorMessage">
@@ -617,7 +651,7 @@ autoActions: AutoActionConfig = {
   </div>
 </ng-template>
 
-<ng2-pdfjs-viewer [errorOverride]="true" [customErrorTpl]="errorTemplate">
+<ng2-pdfjs-viewer [customErrorTpl]="errorTemplate">
 </ng2-pdfjs-viewer>
 ```
 
@@ -752,6 +786,7 @@ layoutConfig: LayoutConfig = {
 These properties support two-way data binding with Angular's `[(property)]` syntax. Each one has a matching `...Change` output that emits when the user changes the value in the viewer. The five view-state inputs (`zoom`, `cursor`, `scroll`, `spread`, `pageMode`) also emit when you set a new value in code.
 
 ### Two-Way Binding Properties
+- `page` - Current page with `pageChange` event (since 26.8.0; earlier releases had no `pageChange`, so `[(page)]` didn't compile)
 - `zoom` - Zoom level with `zoomChange` event
 - `cursor` - Cursor mode with `cursorChange` event  
 - `scroll` - Scroll mode with `scrollChange` event
@@ -762,7 +797,6 @@ These properties support two-way data binding with Angular's `[(property)]` synt
 
 ### One-Way Binding Properties
 - `rotation` - Document rotation (one-way only, no change event; listen to `onRotationChange`)
-- `page` - Current page number (no change event; listen to `onPageChange`)
 - `pdfSrc` - PDF source (no change event)
 
 ## Getter/Setter Properties
@@ -770,23 +804,24 @@ These properties support two-way data binding with Angular's `[(property)]` synt
 ### Current State Properties
 
 #### `zoom` (getter/setter)
-- **Type**: `string`
+- **Type**: `string | number`
 - **Default**: `'auto'`
-- **Description**: Current zoom level of the PDF. Accepts `auto`, `page-fit`, `page-width`, `page-actual`, a scale factor such as `'1.5'`, or a percentage such as `'150%'`.
+- **Description**: Current zoom level of the PDF. Accepts `auto`, `page-fit`, `page-width`, `page-actual`, `page-height`, a scale factor such as `'1.5'` or `1.5`, a percentage such as `'150%'`, or a bare number above 25, which is read as a percentage: `zoom="150"` and `[zoom]="150"` are 150%. 25 is as far as PDF.js's own zoom controls go, so numbers up to 25 stay scale factors (`'2'` is 200%). A bare number is converted at once: after `zoom="150"` the getter gives `'1.5'`, and `zoomChange` emits `'1.5'` a microtask after the input is set, so `[(zoom)]` bound to `150` doesn't loop. A `'150%'` string is reported as given until the viewer applies it, then as `'1.5'`. Changed in 26.8.0: in 26.x before that, `"150"` meant 150x and showed a blank page, and a number threw.
 
 ```typescript
 // Get current zoom
-const currentZoom = this.pdfViewer.zoom; // Returns 'auto', 'page-width', etc.
+const currentZoom = this.pdfViewer.zoom; // Returns 'auto', 'page-width', '1.5', etc.
 
 // Set zoom level
 this.pdfViewer.zoom = '150%'; // Set to 150%
+this.pdfViewer.zoom = 150; // Also 150% (a number above 25 is a percentage)
 this.pdfViewer.zoom = 'page-width'; // Fit to page width
 ```
 
 #### `rotation` (getter/setter)
 - **Type**: `number`
 - **Default**: `0`
-- **Description**: Current rotation angle in degrees. Supports `0`, `90`, `180` and `270`; other multiples of 90 are normalized into that range (`-90` becomes `270`).
+- **Description**: Current rotation angle in degrees. Supports `0`, `90`, `180` and `270`; other multiples of 90 are normalized into that range (`-90` becomes `270`). An angle that isn't a multiple of 90 is not applied.
 
 ```typescript
 // Get current rotation
@@ -799,7 +834,7 @@ this.pdfViewer.rotation = 90; // Rotate 90 degrees clockwise
 #### `cursor` (getter/setter)
 - **Type**: `string`
 - **Default**: `'select'`
-- **Description**: Current cursor mode: `select`, `hand` or `zoom`. Any other value falls back to `select`.
+- **Description**: Current cursor mode: `select` or `hand`, or the 20.x short forms `S` and `H` in either case (accepted again since 26.8.0; `cursorChange` carries the full name). `zoom` and `Z` are accepted, but PDF.js has no zoom tool, so the viewer stays on select, as it did in 20.0.1. Any other value falls back to `select`.
 
 ```typescript
 // Get current cursor
@@ -812,7 +847,7 @@ this.pdfViewer.cursor = 'hand'; // Hand tool for panning
 #### `scroll` (getter/setter)
 - **Type**: `string`
 - **Default**: `'vertical'`
-- **Description**: Current scroll mode: `vertical`, `horizontal`, `wrapped` or `page`. Any other value falls back to `vertical`.
+- **Description**: Current scroll mode: `vertical`, `horizontal`, `wrapped` or `page`, or the short forms `V`, `H`, `W` and `P` in either case (since 26.8.0; `scrollChange` carries the full name). Any other value falls back to `vertical`.
 
 ```typescript
 // Get current scroll
@@ -825,7 +860,7 @@ this.pdfViewer.scroll = 'vertical'; // Vertical scrolling only
 #### `spread` (getter/setter)
 - **Type**: `string`
 - **Default**: `'none'`
-- **Description**: Current spread mode: `none`, `odd` or `even`. Any other value falls back to `none`.
+- **Description**: Current spread mode: `none`, `odd` or `even`, or the short forms `N`, `O` and `E` in either case (since 26.8.0; `spreadChange` carries the full name). Any other value falls back to `none`.
 
 ```typescript
 // Get current spread
@@ -838,7 +873,7 @@ this.pdfViewer.spread = 'odd'; // Two-page spreads that start on odd pages
 #### `pageMode` (getter/setter)
 - **Type**: `string`
 - **Default**: `'none'`
-- **Description**: Current page mode, which is the sidebar state: `none`, `thumbs`, `bookmarks` or `attachments`. Any other value falls back to `none`.
+- **Description**: Current page mode, which is the sidebar state: `none`, `thumbs`, `bookmarks` or `attachments`. Any other value falls back to `none`. The 20.x name `pagemode` is accepted as a deprecated alias.
 
 ```typescript
 // Get current page mode
@@ -851,7 +886,11 @@ this.pdfViewer.pageMode = 'thumbs'; // Open the thumbnail sidebar
 #### `page` (getter/setter)
 - **Type**: `number`
 - **Default**: `undefined` (the getter returns `1` until a page is known)
-- **Description**: Current page number (1-based). There is no `pageChange` output; listen to `onPageChange` to follow navigation.
+- **Description**: Current page number (1-based). Two-way bindable since 26.8.0: `[(page)]` follows the page the reader scrolls to through the [`pageChange`](./component-outputs#pagechange) output, and a new value navigates. Writing the page the viewer is already on does nothing, so the write-back of a two-way binding leaves the scroll position alone (before 26.8.0 it scrolled to the top of that page); call [`setPage()`](./component-methods#setpagepage-number) to jump to the top of a page. A value outside the document, or one that isn't a page number, is ignored with a console warning, and `null` is ignored.
+
+```html
+<ng2-pdfjs-viewer pdfSrc="assets/sample.pdf" [(page)]="currentPage"></ng2-pdfjs-viewer>
+```
 
 ```typescript
 // Get current page
@@ -893,7 +932,7 @@ target = 'my-pdf-viewer';
 - **Unique target name** → Always opens new tab
 - **`_blank`** → Opens a new tab
 
-Whatever the target, the component keeps a reference to the window it opened and reuses it on later `refresh()` calls until that window is closed.
+Whatever the target, the component keeps a reference to the window it opened and reuses it on later `refresh()` calls until that window is closed. When two viewers share a named target, the one that loads last takes the window over, and the other viewer's method calls resolve with `success: false`. The loading spinner is only written into a new, blank window, never into one that already holds a page.
 
 ## Deprecated Properties
 
@@ -901,7 +940,7 @@ Whatever the target, the component keeps a reference to the window it opened and
 These properties are deprecated and will be removed in future versions. Use the recommended alternatives.
 :::
 
-Each deprecated input is a write-only alias: it forwards its value to the replacement input and logs one console warning per property name.
+Each deprecated input is an alias. Writing it sets the replacement input and logs one console warning per property name; reading it returns the replacement's current value (before 26.8.0 the aliases were write-only). The six button aliases follow runtime changes like the inputs they forward to.
 
 ### Deprecated Inputs
 
@@ -973,6 +1012,32 @@ The six button aliases above migrate the same way:
 
 // New
 [showOpenFile]="false" [showDownload]="true" [showPrint]="true" [showFullScreen]="false" [showFind]="true" [showViewBookmark]="false"
+```
+
+The next four are the 20.x spellings of inputs that 25.0.0 renamed. 25.0.0 to 26.7.0 didn't accept them; since 26.8.0 they work again as aliases.
+
+#### `nameddest` ⚠️
+- **Deprecated**: Use `namedDest` instead
+- **Type**: `string`
+
+#### `pagemode` ⚠️
+- **Deprecated**: Use `pageMode` instead
+- **Type**: `string`
+
+#### `rotatecw` ⚠️
+- **Deprecated**: Use `rotateCW` instead
+- **Type**: `boolean | string` (`rotatecw="true"` and a bare `rotatecw` attribute count as `true`)
+
+#### `rotateccw` ⚠️
+- **Deprecated**: Use `rotateCCW` instead
+- **Type**: `boolean | string`
+
+```typescript
+// Old
+nameddest="chapter.1" pagemode="thumbs" rotatecw="true"
+
+// New
+namedDest="chapter.1" pageMode="thumbs" [rotateCW]="true"
 ```
 
 ## Type Definitions
@@ -1135,7 +1200,6 @@ export class PdfViewerComponent {
   [autoActions]="autoActions"
   [themeConfig]="themeConfig"
   [customSpinnerTpl]="loadingTemplate"
-  [errorOverride]="true"
   [customErrorTpl]="errorTemplate">
 </ng2-pdfjs-viewer>
 ```
@@ -1222,9 +1286,9 @@ The iframe always carries a static set of sandbox attributes:
 > **Note**: The base attributes are fixed. To add `allow-top-navigation`, `allow-top-navigation-by-user-activation` or `allow-presentation`, use [`iframeSandbox`](#iframesandbox).
 
 ### `iframeBorder`
-- **Type**: `string | number`
+- **Type**: `string | number | boolean | null | undefined`
 - **Default**: `"0"`
-- **Description**: Turns the iframe border on or off. With `"0"`, `0` or an empty value the iframe has no border. Any other value adds a fixed `1px solid #ccc` border; the value itself is not applied as CSS. For a different border style, use your own CSS on the host element.
+- **Description**: Border of the viewer iframe. The value is applied through a style binding, so it works under a Content-Security-Policy that forbids inline styles. Changed in 26.8.0: before that, every non-zero value (`"none"` included) gave a fixed `1px solid #ccc` border and the value itself was never applied as CSS.
 
 ```typescript
 // Default (no border)
@@ -1232,6 +1296,9 @@ iframeBorder = "0";
 
 // Border on (1px solid #ccc)
 iframeBorder = 1;
+
+// Your own border
+iframeBorder = "2px solid #1976d2";
 ```
 
 ```html
@@ -1240,16 +1307,18 @@ iframeBorder = 1;
   pdfSrc="document.pdf">
 </ng2-pdfjs-viewer>
 
-<!-- Border on -->
+<!-- Your own border -->
 <ng2-pdfjs-viewer 
   pdfSrc="document.pdf"
-  [iframeBorder]="1">
+  iframeBorder="2px solid #1976d2">
 </ng2-pdfjs-viewer>
 ```
 
 **Border Values:**
-- `"0"` or `0` - No border (default)
-- Any other value, including `"none"` - `1px solid #ccc` border
+- `0`, `"0"`, `false`, `"false"`, `"none"`, `""`, `null`, `undefined` - No border (default)
+- `true`, `1`, `"1"`, `"true"` - `1px solid #ccc` border
+- Any other string - used as the CSS `border` value, such as `"2px solid #1976d2"`
+- Other numbers, and a string the browser doesn't accept as a border - `1px solid #ccc` border
 
 ## Annotation Editing & eSign
 
@@ -1293,7 +1362,7 @@ iframeBorder = 1;
 #### `formData`
 - **Type**: `FormDataMap` (`Record<string, string | boolean | null>`)
 - **Default**: `{}`
-- **Description**: AcroForm field values. Supports two-way binding — user edits flow back
+- **Description**: AcroForm field values. Supports two-way binding: user edits flow back. Text and dropdown fields are strings (a dropdown reports its export value and accepts its display text too), a checkbox is `true` or `false`, and a radio group is the selected export value or `null`. Values bound before the document loads are written once it has, including fields on later pages. Names the document doesn't have are skipped (with a console warning when [`diagnosticLogs`](#diagnosticlogs) is on). The values stay with their document: after `refresh()` or a new `pdfSrc` they are not written into the new one. Forms didn't work in 26.6.0 and 26.7.0; see [Forms](../features/forms).
 
 ```html
 <ng2-pdfjs-viewer pdfSrc="assets/form.pdf" [(formData)]="fields">
@@ -1329,7 +1398,7 @@ iframeBorder = 1;
 #### `httpHeaders`
 - **Type**: `Record<string, string>`
 - **Default**: `undefined`
-- **Description**: Headers (e.g. `Authorization`) for loading the document. The component fetches the PDF itself and feeds the viewer a blob. Applies when `pdfSrc` is a string URL
+- **Description**: Headers (e.g. `Authorization`) for loading the document. The component fetches the PDF itself and feeds the viewer a blob, so the whole file downloads before the first page shows and [`onProgress`](./component-outputs#onprogress) reports it. Applies when `pdfSrc` is a string URL. Since 26.8.0 a URL on another origin is fetched the same way with or without headers
 
 #### `withCredentials`
 - **Type**: `boolean`
@@ -1356,7 +1425,7 @@ iframeBorder = 1;
 #### `contentProtection`
 - **Type**: `ContentProtectionConfig` (`{ blockPrint?, blockDownload?, disableTextSelection?, watermark? }`)
 - **Default**: `{}`
-- **Description**: Client-side content deterrence bundle (**not DRM** — the PDF remains retrievable by a determined user)
+- **Description**: Client-side content deterrence bundle (**not DRM**: the PDF remains retrievable by a determined user). `blockPrint` and `blockDownload` hide their buttons from the moment the viewer loads, and `blockDownload` stops every PDF.js save route, `triggerDownload()` and `downloadOnLoad` included (`getDocumentAsBlob()` still works). `triggerPrint()` and `triggerDownload()` resolve with `success: false` while blocked. `disableTextSelection` stops page text from being selected and copied. The flags stay in force after `refresh()` and a new `pdfSrc`. Content protection was broken in 26.7.0; see [Content Protection](../features/content-protection)
 
 #### `pageColors`
 - **Type**: `{ background: string; foreground: string } | null`

@@ -89,6 +89,8 @@ Two outputs mirror the viewer's find activity — they fire for built-in find-ba
   }
   ```
 
+  `phraseSearch` is `true` for an ordinary search, from the find bar or from `search()`, which matches the query as one phrase. It is `false` only when PDF.js searches for a list of separate terms, and then `query` holds those terms joined by spaces. (26.7.0 and earlier always reported `false`.)
+
 - `(onUpdateFindMatchesCount)` emits a `FindMatchesCount` as the match count updates:
 
   ```typescript
