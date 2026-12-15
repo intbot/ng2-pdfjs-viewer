@@ -253,6 +253,24 @@ export interface DocumentError {
   message: string;
   source?: any;
   name?: string;
+  // Set on 'ViewerAssetsError': what was found where the viewer should be.
+  // 'http-error' (the server answered the viewer page with an error status),
+  // 'app-index' (the app's own index.html came back), 'not-viewer' (another
+  // page), 'engine-not-started' (viewer.html loaded, PDF.js did not run),
+  // 'wrapper-missing', 'not-ready' or 'unreadable'.
+  reason?: string;
+}
+
+// Payload of onViewerAssetsMismatch: the pdfjs assets being served and the
+// installed package are different releases.
+export interface ViewerAssetsMismatch {
+  // Version of the installed ng2-pdfjs-viewer package (this component)
+  componentVersion: string;
+  // Version the served assets report; null when they report none, which
+  // means they predate the check (26.7.0 or earlier)
+  assetsVersion: string | null;
+  // The text also written to console.error, with the fix
+  message: string;
 }
 
 export interface PagesInfo {

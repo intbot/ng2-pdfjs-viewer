@@ -62,6 +62,7 @@ import {
   NamedActionEvent,
   PdfSignatureStorage,
   DocumentPageText,
+  ViewerAssetsMismatch,
 } from "./interfaces/ViewerTypes";
 import { ActionQueueManager } from "./managers/ActionQueueManager";
 import { PropertyTransformers } from "./utils/PropertyTransformers";
@@ -96,6 +97,56 @@ const ALLOWED_EXTRA_SANDBOX_TOKENS: ReadonlySet<string> = new Set([
   "allow-top-navigation-by-user-activation",
   "allow-presentation",
 ]);
+
+// Version of this package. The package build (lib/scripts/stamp-version.mjs)
+// replaces the token in dist with the version from package.json and stamps
+// the same value into pdfjs/web/postmessage-wrapper.js, which reports it in
+// its readiness message. Unstamped (unit tests, a source checkout) the token
+// does not start with a digit and reads as "unknown": the assets version
+// check and the production cache-buster are then skipped.
+const PACKAGE_VERSION = "__NG2_PDFJS_VIEWER_VERSION__";
+
+function isStampedVersion(version: unknown): version is string {
+  return typeof version === "string" && /^\d/.test(version);
+}
+
+// A version mismatch is logged once per page for each combination of viewer
+// folder and versions, however many viewers and reloads hit it
+const loggedAssetMismatches = new Set<string>();
+
+// How often an external window is checked for having been closed, and for
+// having finished loading the viewer page (a pop-up gives its opener no
+// event for either)
+const EXTERNAL_WINDOW_POLL_MS = 500;
+
+// True when a window.open() features string switches the named feature on
+// ("noopener", "noopener=1", "noopener=yes"; "noopener=0" is off)
+function windowFeatureIsOn(features: string | undefined, name: string): boolean {
+  return (features || "").split(/[,\s]+/).some((token) => {
+    const [key, value] = token.split("=");
+    return (
+      key.trim().toLowerCase() === name &&
+      !/^(0|no|false|off)$/i.test((value ?? "").trim())
+    );
+  });
+}
+
+// What the viewer window holds when the viewer has not reported ready
+interface ViewerStartFinding {
+  state:
+    | "pending" // not the requested page (yet): nothing to conclude
+    | "http-error" // the server answered the viewer URL with an error status
+    | "app-index" // the host app's own index.html came back
+    | "not-viewer" // some other page that is not the PDF.js viewer
+    | "engine-not-started" // viewer.html is there, PDF.js did not run
+    | "wrapper-missing" // PDF.js runs, postmessage-wrapper.js did not
+    | "not-ready" // everything is there, it never reported ready
+    | "unreadable"; // the window cannot be inspected (other origin, network error page)
+  status?: number;
+  title?: string;
+  // The page can never become the viewer: report now, do not wait
+  conclusive?: boolean;
+}
 
 // #region Property registry (single source of truth)
 // Maps every postMessage-backed input to its wrapper action, the minimum
@@ -1499,6 +1550,61 @@ export class PdfJsViewerComponent
   // #region External Window Properties
   @Input() public externalWindowOptions!: string;
   public viewerTab: any;
+
+  // Tag for the current external-window load. It rides the viewer URL and
+  // comes back on every message from that page; messages without it are not
+  // ours (another viewer sharing the named window, or the previous document
+  // still unloading). Not a secret: the origin check is the security boundary.
+  private externalChannelId?: string;
+  // The wrapper page instance on the other end. A different one in the same
+  // load means the reader reloaded the pop-up.
+  private externalViewerInstance?: string;
+  // Set while there is no window to talk to (closed, navigated to another
+  // site): actions settle with this reason instead of queueing.
+  private externalWindowUnavailable?: string;
+  // externalWindowOptions asked for noopener: the window opens, but the
+  // browser gives this page no handle to it
+  private externalNoOpener = false;
+  private externalNoOpenerWarned = false;
+  private externalMonitor?: ReturnType<typeof setInterval>;
+  private externalMonitorCheck?: () => void;
+  // The pop-up has been seen holding this load's viewer page. After that, a
+  // pop-up on any other page means the document was replaced.
+  private externalDocumentSeen = false;
+  // #endregion
+
+  // #region Viewer assets checks
+  // How long the viewer may take to report ready before the load fails with
+  // a 'ViewerAssetsError' (onDocumentError), in milliseconds. 0 switches the
+  // check off.
+  //
+  // Why 10 seconds. The clock starts when the viewer page has finished
+  // loading (the frame's load event), not when it was requested, so a slow
+  // network does not count against it. The PDF does not count either: the
+  // viewer reports ready before it opens the document. What is left is PDF.js
+  // initializing from scripts that are already downloaded and evaluated,
+  // which takes well under a second on a desktop and a second or two on a
+  // slow phone. Ten seconds is several times that. A page that plainly is not
+  // the viewer (an HTTP error, the app's own index.html) is reported as soon
+  // as it has loaded, without waiting for this. If the viewer does report
+  // ready after the error was raised, the error is withdrawn.
+  @Input() public viewerReadyTimeout: number = 10000;
+
+  // The pdfjs assets being served come from another version of the package
+  // than this component (a stale browser or CDN cache after an upgrade, a
+  // folder copied by hand). Informational: the viewer is left running. The
+  // same text goes to console.error once per page.
+  @Output() onViewerAssetsMismatch: EventEmitter<ViewerAssetsMismatch> =
+    new EventEmitter();
+
+  // Instance copy so unit tests can stand in a released version
+  private packageVersion: string = PACKAGE_VERSION;
+  private assetsVersionChecked = false;
+  // Cancels the watch on the current viewer load, if one is running
+  private viewerStartWatch?: () => void;
+  // Set when the current load ended in a ViewerAssetsError: actions settle
+  // at once instead of queueing for a viewer that is not there
+  private viewerStartFailed = false;
   // #endregion
 
   // #region Security Properties
@@ -1812,8 +1918,12 @@ export class PdfJsViewerComponent
       return pdfViewerOptions; // server render: there is no viewer window
     }
     if (this.externalWindow) {
-      if (this.viewerTab) {
-        pdfViewerOptions = this.viewerTab.PDFViewerApplicationOptions;
+      try {
+        if (this.viewerTab) {
+          pdfViewerOptions = this.viewerTab.PDFViewerApplicationOptions;
+        }
+      } catch {
+        // The reader navigated the pop-up to another site: nothing to read
       }
     } else {
       // Optional-chained: a static `page="5"` attribute runs input setters
@@ -1832,8 +1942,12 @@ export class PdfJsViewerComponent
       return pdfViewer; // server render: there is no viewer window
     }
     if (this.externalWindow) {
-      if (this.viewerTab) {
-        pdfViewer = this.viewerTab.PDFViewerApplication;
+      try {
+        if (this.viewerTab) {
+          pdfViewer = this.viewerTab.PDFViewerApplication;
+        }
+      } catch {
+        // The reader navigated the pop-up to another site: nothing to read
       }
     } else {
       if (this.iframe?.nativeElement?.contentWindow) {
@@ -1974,6 +2088,11 @@ export class PdfJsViewerComponent
     // destroyed viewer or leave an object URL behind
     this.fetchLoadToken++;
 
+    // Stop watching the viewer load and the external window. A pop-up that
+    // is open stays open and keeps its document; it just has no peer now.
+    this.cancelViewerStartWatch();
+    this.stopExternalMonitor();
+
     // Nothing was attached on the server (ngOnInit returned early), and
     // window/document do not exist there
     if (this.isBrowser) {
@@ -2018,16 +2137,32 @@ export class PdfJsViewerComponent
         timestamp: Date.now(),
       };
 
+      // External window: tagged with the load it is meant for, so the wrapper
+      // can drop it when the window has since been given another document
+      if (this.externalWindow && this.externalChannelId) {
+        (message as any).channel = this.externalChannelId;
+      }
+
       this.pendingMessages.set(messageId, { resolve, reject });
 
-      // Send message to iframe - verify accessibility (event-driven check).
+      // Send message to the viewer window (the iframe, or the pop-up in
+      // external-window mode) - verify accessibility (event-driven check).
       // targetOrigin "/" restricts delivery to our own origin (the viewer
       // assets are same-origin), matching the wrapper's outgoing direction.
-      if (this.isIframeAccessible()) {
-        this.iframe.nativeElement.contentWindow.postMessage(message, "/");
+      const target = this.viewerWindow;
+      if (target) {
+        target.postMessage(message, "/");
       } else {
         this.pendingMessages.delete(messageId);
-        reject(new Error("Iframe not available"));
+        // Only the iframe case is retried (see sendControlMessageWithRequeue):
+        // a closed pop-up does not come back by itself
+        reject(
+          new Error(
+            this.externalWindow
+              ? "External window not available"
+              : "Iframe not available",
+          ),
+        );
       }
     });
   }
@@ -2064,13 +2199,63 @@ export class PdfJsViewerComponent
     }
   }
 
-  // Event-driven iframe accessibility check (no polling, trust-based)
+  // Event-driven accessibility check for the viewer window (no polling,
+  // trust-based). The name predates external-window support: in that mode it
+  // answers for the pop-up.
   private isIframeAccessible(): boolean {
-    return !!(
-      this.iframe &&
-      this.iframe.nativeElement &&
-      this.iframe.nativeElement.contentWindow
+    return !!this.viewerWindow;
+  }
+
+  // The window the viewer runs in: the pop-up in external-window mode, the
+  // iframe's window otherwise. Null when there is none to talk to.
+  private get viewerWindow(): any {
+    if (this.externalWindow) {
+      const tab = this.viewerTab;
+      return tab && !tab.closed ? tab : null;
+    }
+    return this.iframe?.nativeElement?.contentWindow ?? null;
+  }
+
+  // Whether a message event comes from this component's own viewer.
+  private isFromOwnViewer(event: MessageEvent): boolean {
+    if (!this.externalWindow) {
+      const frameWindow = this.iframe?.nativeElement?.contentWindow;
+      return !!frameWindow && event.source === frameWindow;
+    }
+    // External window. All three must hold:
+    //  - source: it is the window this component opened;
+    //  - origin: that window object stays the same when the reader navigates
+    //    it to another site, and such a page must not be listened to;
+    //  - channel: the id this load put in the viewer URL, so a document that
+    //    another viewer loaded into the same named window is not mistaken
+    //    for ours.
+    const tab = this.viewerTab;
+    return (
+      !!tab &&
+      event.source === tab &&
+      event.origin === window.location.origin &&
+      !!this.externalChannelId &&
+      event.data.channel === this.externalChannelId
     );
+  }
+
+  // Same question for a 'webviewerloaded' event, which carries the viewer's
+  // window instead of a message source.
+  private isOwnViewerWindow(source: any): boolean {
+    if (!this.externalWindow) {
+      return source === this.iframe?.nativeElement?.contentWindow;
+    }
+    if (!this.viewerTab || source !== this.viewerTab) {
+      return false;
+    }
+    try {
+      return (
+        new URLSearchParams(source.location.search).get("ng2channel") ===
+        this.externalChannelId
+      );
+    } catch {
+      return false;
+    }
   }
 
   // Process actions on every postmessage-ready (the wrapper announces each
@@ -2106,14 +2291,11 @@ export class PdfJsViewerComponent
 
   // Named handler so ngOnDestroy can remove it. Arrow field keeps `this` bound.
   private messageHandler = (event: MessageEvent): void => {
-    // Only accept messages from this component's own viewer iframe. This
-    // prevents cross-talk between multiple viewer instances on one page and
-    // spoofed messages from unrelated windows.
-    if (
-      !this.iframe?.nativeElement?.contentWindow ||
-      event.source !== this.iframe.nativeElement.contentWindow ||
-      !event.data
-    ) {
+    // Only accept messages from this component's own viewer: its iframe, or
+    // in external-window mode the pop-up it opened. This prevents cross-talk
+    // between multiple viewer instances on one page and spoofed messages
+    // from unrelated windows.
+    if (!event.data || !this.isFromOwnViewer(event)) {
       return;
     }
 
@@ -2132,6 +2314,7 @@ export class PdfJsViewerComponent
         return;
 
       case "postmessage-ready":
+        this.onViewerHandshake(event.data);
         this.isPostMessageReady = true;
         this.postMessageReadiness = event.data.readiness || 0;
 
@@ -2169,12 +2352,15 @@ export class PdfJsViewerComponent
   // pending promise always settles.
   private async handleHostRequest(request: any): Promise<void> {
     const respond = (data: unknown, error?: string) => {
-      this.iframe?.nativeElement?.contentWindow?.postMessage(
+      this.viewerWindow?.postMessage(
         {
           type: "host-response",
           requestId: request.requestId,
           data,
           error: error ?? null,
+          ...(this.externalWindow && this.externalChannelId
+            ? { channel: this.externalChannelId }
+            : {}),
         },
         "/",
       );
@@ -2337,6 +2523,13 @@ export class PdfJsViewerComponent
     // run - settle them (and fail-fast later dispatches via the latch) so
     // consumer awaits don't hang forever.
     if (eventName === "documentError") {
+      // The wrapper is running and has reported the failure itself
+      this.cancelViewerStartWatch();
+      // External window: when PDF.js never started there is nothing in the
+      // pop-up to show the failure (a no-op once the viewer is running)
+      if (eventData?.message) {
+        this.renderExternalWindowError(eventData.message);
+      }
       this.documentLoadFailed = true;
       // Lets a customErrorTpl tell e.g. 'UnsupportedBrowser' from a bad file
       this.currentErrorName = eventData?.name || "";
@@ -2500,8 +2693,10 @@ export class PdfJsViewerComponent
       // otherwise instance A re-binds (and duplicates) its eventBus handlers
       // whenever instance B loads, multiplying every relayed event and
       // auto-action.
+      // In external-window mode the event is handed over by the wrapper in
+      // the pop-up, with the pop-up as its source.
       const source = (event as CustomEvent | undefined)?.detail?.source;
-      if (source && source !== this.iframe?.nativeElement?.contentWindow) {
+      if (source && !this.isOwnViewerWindow(source)) {
         return;
       }
       if (this.diagnosticLogs)
@@ -2509,9 +2704,9 @@ export class PdfJsViewerComponent
 
       // Set locale immediately when PDF.js is loaded but before it initializes
       // https://github.com/mozilla/pdf.js/issues/11829#issuecomment-617668679
-      if (this.locale && this.iframe?.nativeElement?.contentWindow) {
+      if (this.locale && this.viewerWindow) {
         try {
-          const iframeWindow = this.iframe.nativeElement.contentWindow;
+          const iframeWindow = this.viewerWindow;
           if (iframeWindow.PDFViewerApplicationOptions) {
             iframeWindow.PDFViewerApplicationOptions.set("localeProperties", {
               lang: this.locale,
@@ -3230,6 +3425,18 @@ export class PdfJsViewerComponent
     const loadToken = ++this.fetchLoadToken;
     this.fetchedFileName = undefined;
 
+    // ...and the watch on the previous load, and what was learned from it
+    this.cancelViewerStartWatch();
+    this.stopExternalMonitor();
+    this.viewerStartFailed = false;
+    this.assetsVersionChecked = false;
+    this.externalWindowUnavailable = undefined;
+    this.externalViewerInstance = undefined;
+    this.externalDocumentSeen = false;
+    this.externalChannelId = this.externalWindow
+      ? `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`
+      : undefined;
+
     // Show spinner immediately when PDF loading starts (Issue #275).
     // markForCheck: loadPdf is reachable from the public refresh() API, where
     // no input-change CD pass marks this (possibly OnPush) view.
@@ -3246,6 +3453,10 @@ export class PdfJsViewerComponent
 
     if (!this.setupExternalWindow()) {
       return; // popup blocked - nothing to navigate
+    }
+    if (this.externalWindow && !this.externalNoOpener) {
+      // From here on a closed pop-up is noticed, during a download too
+      this.startExternalMonitor();
     }
 
     // Component-side fetch path: the component downloads the document and
@@ -3436,6 +3647,29 @@ export class PdfJsViewerComponent
 
     // viewerTab is null after a blocked pop-up (window.open returned null)
     if (!this.viewerTab || this.viewerTab.closed) {
+      // noopener (noreferrer implies it): window.open() returns null even
+      // when the window opens, so there is no handle to navigate, write a
+      // spinner into or exchange messages with. Opening "" first, as below,
+      // would leave an empty tab behind. Skip it: navigateToViewer() opens
+      // the viewer URL directly instead.
+      this.externalNoOpener =
+        windowFeatureIsOn(this.externalWindowOptions, "noopener") ||
+        windowFeatureIsOn(this.externalWindowOptions, "noreferrer");
+      if (this.externalNoOpener) {
+        this.viewerTab = undefined;
+        if (!this.externalNoOpenerWarned) {
+          this.externalNoOpenerWarned = true;
+          console.warn(
+            "ng2-pdfjs-viewer: externalWindowOptions contains 'noopener' (or 'noreferrer'). " +
+              "The document opens, but the browser gives this page no handle to that window, " +
+              "so the channel to it is unavailable: inputs such as showDownload, showPrint, " +
+              "theme, zoom and page are not applied there, methods such as setPage() resolve " +
+              "with success: false, and no outputs fire. Remove 'noopener' to get the channel.",
+          );
+        }
+        return true;
+      }
+
       this.viewerTab = window.open(
         "",
         this.target,
@@ -3449,11 +3683,23 @@ export class PdfJsViewerComponent
         return false;
       }
 
-      if (this.showSpinner) {
+      // Only into a new, blank window. window.open("", name) can also return
+      // a window that already exists under that name: writing into one that
+      // runs a viewer wipes it and trips that page's Content Security Policy
+      // (inline style), and one on another site cannot be written to at all.
+      if (this.showSpinner && this.isBlankWindow(this.viewerTab)) {
         this.renderLoadingSpinner();
       }
     }
     return true;
+  }
+
+  private isBlankWindow(tab: any): boolean {
+    try {
+      return String(tab.location.href) === "about:blank";
+    } catch {
+      return false; // on another origin
+    }
   }
 
   private renderLoadingSpinner(): void {
@@ -3550,6 +3796,18 @@ export class PdfJsViewerComponent
     // served from localhost keep clean, cacheable viewer URLs.)
     if (isDevMode()) {
       viewerUrl += `&_t=${Date.now()}`;
+    } else if (isStampedVersion(this.packageVersion)) {
+      // Production: the package version, so viewer.html itself is never a
+      // copy cached from before an upgrade. The scripts and styles that page
+      // loads keep their fixed names and are not covered by this; the
+      // version the wrapper reports (see checkAssetsVersion) is what catches
+      // those.
+      viewerUrl += `&v=${encodeURIComponent(this.packageVersion)}`;
+    }
+
+    // External window: the id its messages must carry (see isFromOwnViewer)
+    if (this.externalWindow && this.externalChannelId) {
+      viewerUrl += `&ng2channel=${this.externalChannelId}`;
     }
 
     // File last (see above): its optional #hash fragment must trail the URL.
@@ -3584,12 +3842,27 @@ export class PdfJsViewerComponent
 
   private navigateToViewer(viewerUrl: string): void {
     if (this.externalWindow) {
-      this.viewerTab.location.href = viewerUrl;
+      if (this.externalNoOpener) {
+        // No handle and no channel (see setupExternalWindow): open the viewer
+        // URL itself and stop here. Nothing will report back, so nothing
+        // waits. After a download (a cross-origin or httpHeaders source) the
+        // browser may refuse this as a pop-up: the click that started it has
+        // expired by then.
+        window.open(viewerUrl, this.target, this.externalWindowOptions || "");
+        this.isLoading = false;
+        this.cdr.markForCheck();
+      } else if (this.viewerTab && !this.viewerTab.closed) {
+        const before = this.readViewerDocument();
+        this.viewerTab.location.href = viewerUrl;
+        this.watchViewerStart(viewerUrl, before);
+      }
     } else {
+      const before = this.readViewerDocument();
       this.iframe.nativeElement.contentWindow.location.replace(viewerUrl);
       // What a re-created iframe is compared against (see onIframeLoad)
-      this.viewerWindow = this.iframe.nativeElement.contentWindow;
+      this.navigatedFrameWindow = this.iframe.nativeElement.contentWindow;
       this.lastViewerUrl = viewerUrl;
+      this.watchViewerStart(viewerUrl, before);
     }
 
     if (this.diagnosticLogs) {
@@ -3613,7 +3886,7 @@ export class PdfJsViewerComponent
   // component never navigated; that is the signal to load the viewer again.
   // It cannot fire for the first load (the window is the one just navigated)
   // or loop (the reload records the new window).
-  private viewerWindow?: Window | null;
+  private navigatedFrameWindow?: Window | null;
   private lastViewerUrl?: string;
   private iframeReloadQueued = false;
   private destroyed = false;
@@ -3622,9 +3895,9 @@ export class PdfJsViewerComponent
     const current = this.iframe?.nativeElement?.contentWindow;
     return (
       !this.externalWindow &&
-      !!this.viewerWindow &&
+      !!this.navigatedFrameWindow &&
       !!current &&
-      current !== this.viewerWindow
+      current !== this.navigatedFrameWindow
     );
   }
 
@@ -3691,10 +3964,466 @@ export class PdfJsViewerComponent
   }
   // #endregion
 
-  // External-window mode has no postMessage channel (the wrapper runs in the
-  // popup, not the hidden iframe) - actions queue forever. Warn once instead
-  // of failing silently.
-  private externalWindowWarned = false;
+  // #region Viewer start watch, assets version, external-window monitor
+  // Timers here run outside the Angular zone: a pending timer inside it keeps
+  // a zone-based app "unstable" for as long as it is pending.
+  private runOutsideZone<T>(fn: () => T): T {
+    return this.ngZone?.runOutsideAngular
+      ? this.ngZone.runOutsideAngular(fn)
+      : fn();
+  }
+
+  private runInZone(fn: () => void): void {
+    if (this.ngZone?.run) {
+      this.ngZone.run(fn);
+    } else {
+      fn();
+    }
+  }
+
+  // Why an action cannot run at all right now, or undefined when it can run
+  // or wait for the viewer as usual.
+  private viewerUnavailableReason(): string | undefined {
+    if (this.viewerStartFailed) {
+      return "Viewer did not start";
+    }
+    if (!this.externalWindow) {
+      return undefined;
+    }
+    if (this.externalNoOpener) {
+      return "External window opened with noopener: no channel to it";
+    }
+    if (this.externalWindowUnavailable) {
+      return this.externalWindowUnavailable;
+    }
+    if (!this.viewerTab || this.viewerTab.closed) {
+      return "External window is not open";
+    }
+    return undefined;
+  }
+
+  // First readiness message of a viewer page, and every later one.
+  private onViewerHandshake(data: any): void {
+    this.cancelViewerStartWatch();
+
+    const recovered = this.viewerStartFailed;
+    if (recovered) {
+      // The viewer came up after the watch had given up on it (a device far
+      // slower than the timeout allows for). It works: withdraw the error.
+      this.viewerStartFailed = false;
+      this.documentLoadFailed = false;
+      this.hasError = false;
+      this.currentErrorMessage = "";
+      this.currentErrorName = "";
+      this.updateErrorTemplateData();
+      this.cdr.markForCheck();
+    }
+
+    if (this.externalWindow) {
+      const instance = data?.instanceId;
+      if (
+        instance &&
+        this.externalViewerInstance &&
+        instance !== this.externalViewerInstance
+      ) {
+        // Same load, another page instance: the reader reloaded the pop-up.
+        // That viewer starts from PDF.js defaults, so nothing sent to the old
+        // page counts any more: settle what was in flight and let the
+        // configuration be applied again (hidden buttons included).
+        this.rejectPendingMessages("External window reloaded");
+        this.actionQueueManager.reset("External window reloaded");
+        this.initialConfigQueued = false;
+        this.documentLoaded = false;
+      }
+      this.externalViewerInstance = instance;
+    }
+
+    // The wrapper's own diagnostic logging is not in the configuration
+    // snapshot: ngOnInit sends it, once, to the embedded viewer. A pop-up
+    // opens later than that (and a viewer that was given up on had its
+    // queue emptied), so send it with the first readiness message of the
+    // page instead.
+    if (
+      this._diagnosticLogs &&
+      !this.initialConfigQueued &&
+      (this.externalWindow || recovered)
+    ) {
+      this.dispatchAction("set-diagnostic-logs", true, "initial-load");
+    }
+
+    this.checkAssetsVersion(data);
+  }
+
+  // Compare the version the served assets report with this package's own.
+  // Once per load. Either side unstamped (development) counts as unknown and
+  // is never reported; assets that report nothing predate the check and are.
+  private checkAssetsVersion(data: any): void {
+    if (this.assetsVersionChecked) {
+      return;
+    }
+    this.assetsVersionChecked = true;
+
+    const own = this.packageVersion;
+    if (!isStampedVersion(own)) {
+      return;
+    }
+    const reported = data?.version;
+    if (reported !== undefined && !isStampedVersion(reported)) {
+      return;
+    }
+    if (reported === own) {
+      return;
+    }
+
+    const assetsVersion: string | null = reported ?? null;
+    const folder = this.viewerFolder || "assets/pdfjs";
+    const message =
+      `ng2-pdfjs-viewer: the viewer assets served from "${folder}" are ` +
+      (assetsVersion
+        ? `from version ${assetsVersion}`
+        : "older than this check (they report no version, so 26.7.0 or earlier)") +
+      `, but the installed package is ${own}. Copy the pdfjs folder from ` +
+      `node_modules/ng2-pdfjs-viewer again (the "assets" entry in angular.json does ` +
+      `it on every build) and clear the browser, CDN and service-worker caches for ` +
+      `that folder. The viewer is left running, but it can misbehave until both ` +
+      `sides are the same version.`;
+
+    const key = `${folder}|${assetsVersion}|${own}`;
+    if (!loggedAssetMismatches.has(key)) {
+      loggedAssetMismatches.add(key);
+      console.error(message);
+    }
+    this.onViewerAssetsMismatch.emit({
+      componentVersion: own,
+      assetsVersion,
+      message,
+    });
+  }
+
+  private cancelViewerStartWatch(): void {
+    this.viewerStartWatch?.();
+    this.viewerStartWatch = undefined;
+  }
+
+  // Watch the viewer window after navigating it. A missing pdfjs folder, a
+  // server that answers with the app's index.html, or scripts that never run
+  // all look the same from here: no readiness message, ever, and until this
+  // watch existed a spinner that never stopped.
+  //
+  // Nothing is concluded before the requested page has finished loading (the
+  // iframe's load event; for a pop-up, which has no such event for its
+  // opener, a poll of its document). Then:
+  //  - a page that cannot be the viewer fails the load at once;
+  //  - anything else gets viewerReadyTimeout to report ready.
+  // The readiness message, a failure reported by the wrapper itself, a new
+  // load and ngOnDestroy all cancel it.
+  //
+  // startDocument is what the window held before it was navigated (a blank
+  // page, the pop-up's spinner, the previous viewer): only a different
+  // document is the requested one.
+  private watchViewerStart(viewerUrl: string, startDocument: unknown): void {
+    this.cancelViewerStartWatch();
+    const timeoutMs = Number(this.viewerReadyTimeout);
+    if (!(timeoutMs > 0)) {
+      return; // switched off
+    }
+
+    const frame = this.externalWindow ? null : this.iframe?.nativeElement;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let poll: ReturnType<typeof setInterval> | undefined;
+    let stopped = false;
+
+    const stop = () => {
+      stopped = true;
+      if (timer !== undefined) clearTimeout(timer);
+      if (poll !== undefined) clearInterval(poll);
+      frame?.removeEventListener?.("load", onPageLoaded);
+    };
+    const fail = (finding: ViewerStartFinding) => {
+      stop();
+      this.viewerStartWatch = undefined;
+      this.runInZone(() => this.failViewerStart(viewerUrl, finding, timeoutMs));
+    };
+    const onPageLoaded = () => {
+      if (stopped || timer !== undefined) {
+        return;
+      }
+      const finding = this.inspectViewerWindow(startDocument);
+      if (finding.state === "pending") {
+        return;
+      }
+      if (poll !== undefined) {
+        clearInterval(poll);
+        poll = undefined;
+      }
+      if (finding.conclusive) {
+        fail(finding);
+        return;
+      }
+      timer = setTimeout(() => {
+        const atTimeout = this.inspectViewerWindow(startDocument);
+        fail(atTimeout.state === "pending" ? { state: "unreadable" } : atTimeout);
+      }, timeoutMs);
+    };
+
+    this.viewerStartWatch = stop;
+    this.runOutsideZone(() => {
+      if (frame) {
+        frame.addEventListener?.("load", onPageLoaded);
+      } else if (this.externalWindow) {
+        poll = setInterval(onPageLoaded, EXTERNAL_WINDOW_POLL_MS);
+      }
+    });
+  }
+
+  private readViewerDocument(): unknown {
+    try {
+      return this.viewerWindow?.document ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  // Look at what the viewer window holds. Same-origin pages can be read; a
+  // window that cannot (a network-error page, another origin) is
+  // "unreadable" and only ever times out.
+  private inspectViewerWindow(startDocument: unknown): ViewerStartFinding {
+    let win: any;
+    try {
+      win = this.viewerWindow;
+    } catch {
+      win = null;
+    }
+    if (!win) {
+      return { state: "pending" }; // no frame, or a pop-up that was closed
+    }
+    try {
+      const doc = win.document;
+      const href = String(win.location?.href ?? "");
+      if (!doc || doc === startDocument || href === "" || href === "about:blank") {
+        return { state: "pending" };
+      }
+      if (this.externalWindow && doc.readyState !== "complete") {
+        return { state: "pending" };
+      }
+
+      const app = win.PDFViewerApplication;
+      // Chromium and Firefox report the HTTP status of the page's own load
+      const status =
+        win.performance?.getEntriesByType?.("navigation")?.[0]?.responseStatus;
+      if (!app && typeof status === "number" && status >= 400) {
+        return { state: "http-error", status, conclusive: true };
+      }
+      // Every PDF.js viewer page has this element; PDF.js cannot run without it
+      if (!app && !doc.getElementById?.("viewerContainer")) {
+        return {
+          state: this.isHostAppDocument(doc) ? "app-index" : "not-viewer",
+          title: String(doc.title ?? ""),
+          conclusive: true,
+        };
+      }
+      if (!app) {
+        return { state: "engine-not-started" };
+      }
+      if (!win.__ng2PdfJsViewerWrapper) {
+        return { state: "wrapper-missing" };
+      }
+      return { state: "not-ready" };
+    } catch {
+      return { state: "unreadable" };
+    }
+  }
+
+  // The page in the viewer window loads one of the scripts this page loads:
+  // it is this application's own index.html.
+  private isHostAppDocument(doc: any): boolean {
+    try {
+      const own = new Set<string>();
+      for (const script of Array.from(document.scripts)) {
+        if (script.src) own.add(script.src);
+      }
+      return (
+        own.size > 0 &&
+        Array.from(doc.scripts as ArrayLike<HTMLScriptElement>).some(
+          (script) => !!script.src && own.has(script.src),
+        )
+      );
+    } catch {
+      return false;
+    }
+  }
+
+  // The viewer URL without its query string (the file parameter can be a
+  // long blob: or data: URL), as an absolute address someone can open.
+  private describeViewerUrl(viewerUrl: string): string {
+    try {
+      const url = new URL(viewerUrl, document.baseURI);
+      return url.origin + url.pathname;
+    } catch {
+      return viewerUrl.split("?")[0];
+    }
+  }
+
+  private failViewerStart(
+    viewerUrl: string,
+    finding: ViewerStartFinding,
+    timeoutMs: number,
+  ): void {
+    const requested = this.describeViewerUrl(viewerUrl);
+    const waited = `within ${Math.round(timeoutMs / 100) / 10} s of the page loading`;
+    let found: string;
+    switch (finding.state) {
+      case "http-error":
+        found =
+          `The server answered HTTP ${finding.status} for the viewer page: ` +
+          `the pdfjs assets are not being served at that path.`;
+        break;
+      case "app-index":
+        found =
+          `The server answered with this application's own index.html instead of ` +
+          `the viewer page: the pdfjs assets are not at that path, and a ` +
+          `single-page-app fallback answered for the missing file.`;
+        break;
+      case "not-viewer":
+        found =
+          `The server answered with a page that is not the PDF.js viewer` +
+          (finding.title ? ` (its title is "${finding.title}")` : "") +
+          `: the pdfjs assets are not at that path.`;
+        break;
+      case "engine-not-started":
+        found =
+          `viewer.html loaded, but PDF.js did not run ${waited}: its script ` +
+          `files are missing, or served with a MIME type the browser will not ` +
+          `run as a module.`;
+        break;
+      case "wrapper-missing":
+        found =
+          `viewer.html and PDF.js loaded, but postmessage-wrapper.js did not run ` +
+          `${waited}: the folder is incomplete, or is not the one shipped with ` +
+          `ng2-pdfjs-viewer.`;
+        break;
+      case "not-ready":
+        found = `The viewer page loaded but did not report ready ${waited}.`;
+        break;
+      default:
+        found =
+          `The viewer page did not report ready ${waited}, and it cannot be ` +
+          `inspected (a network error page, or a page on another origin).`;
+    }
+    const message =
+      `The PDF viewer did not start. ${found} Requested: ${requested}. ` +
+      `Usual causes: the pdfjs assets were not copied to that path (the "assets" ` +
+      `entry in angular.json, or viewerFolder); the server answers that path with ` +
+      `the app's index.html; .mjs files are served with the wrong MIME type ` +
+      `(they need text/javascript).`;
+
+    this.viewerStartFailed = true;
+    this.documentLoadFailed = true;
+    this.isLoading = false;
+    this.hasError = true;
+    this.currentErrorMessage = this.composeErrorMessage(message);
+    this.currentErrorName = "ViewerAssetsError";
+    this.updateErrorTemplateData();
+
+    // Nothing queued can run against this load
+    this.rejectPendingMessages("Viewer did not start");
+    this.actionQueueManager.clearQueues("Viewer did not start");
+
+    this.onDocumentError.emit({
+      message: this.currentErrorMessage,
+      name: "ViewerAssetsError",
+      source: requested,
+      reason: finding.state,
+    });
+
+    if (finding.state === "app-index" && !this.externalWindow) {
+      // The frame is running a second copy of the host app, which may hold a
+      // viewer of its own that loads a third copy, and so on. Stop it.
+      try {
+        this.iframe.nativeElement.contentWindow.location.replace("about:blank");
+      } catch {
+        // frame gone - nothing to stop
+      }
+    }
+    this.renderExternalWindowError(this.currentErrorMessage);
+    this.cdr.markForCheck();
+  }
+
+  // External-window mode: notice a pop-up that the reader closed or took to
+  // another page, or that another viewer sharing the named window loaded its
+  // own document into. A window gives its opener no event for any of these,
+  // so this is a poll, for as long as the pop-up is tracked. Browsers slow
+  // timers down in a tab that is in the background, which this page is while
+  // the reader is in the pop-up, so the same check also runs the moment this
+  // page is shown or focused again: that is what closing a pop-up leads to.
+  private startExternalMonitor(): void {
+    this.stopExternalMonitor();
+    const check = () => {
+      const tab = this.viewerTab;
+      let gone: string | undefined;
+      if (!tab || tab.closed) {
+        gone = "External window closed";
+      } else {
+        try {
+          const search = String(tab.location.search ?? "");
+          if (
+            this.externalChannelId &&
+            search.includes(`ng2channel=${this.externalChannelId}`)
+          ) {
+            this.externalDocumentSeen = true;
+          } else if (this.externalDocumentSeen) {
+            gone = "External window now shows another page";
+          }
+        } catch {
+          gone = "External window navigated to another site";
+        }
+      }
+      if (gone) {
+        const reason = gone;
+        this.runInZone(() => this.onExternalWindowGone(reason));
+      }
+    };
+    this.externalMonitorCheck = check;
+    this.runOutsideZone(() => {
+      this.externalMonitor = setInterval(check, EXTERNAL_WINDOW_POLL_MS);
+      window.addEventListener("focus", check);
+      document.addEventListener("visibilitychange", check);
+    });
+  }
+
+  private stopExternalMonitor(): void {
+    if (this.externalMonitor !== undefined) {
+      clearInterval(this.externalMonitor);
+      this.externalMonitor = undefined;
+    }
+    if (this.externalMonitorCheck) {
+      window.removeEventListener("focus", this.externalMonitorCheck);
+      document.removeEventListener("visibilitychange", this.externalMonitorCheck);
+      this.externalMonitorCheck = undefined;
+    }
+  }
+
+  // The pop-up is gone: settle everything that was waiting on it, and make
+  // later actions settle at once (viewerUnavailableReason) until refresh()
+  // opens a window again and the handshake repeats.
+  private onExternalWindowGone(reason: string): void {
+    this.stopExternalMonitor();
+    this.cancelViewerStartWatch();
+    this.fetchLoadToken++; // a download still running has nowhere to go
+    this.externalWindowUnavailable = reason;
+    this.externalViewerInstance = undefined;
+    this.rejectPendingMessages(reason);
+    this.actionQueueManager.reset(reason);
+    this.isPostMessageReady = false;
+    this.postMessageReadiness = 0;
+    this.initialConfigQueued = false;
+    this.documentLoaded = false;
+    // The event bus went with the window; there is nothing to unbind from
+    this.pdfEventHandlers = undefined;
+    this.isLoading = false;
+    this.cdr.markForCheck();
+  }
+  // #endregion
 
   // Set on documentError, cleared when a new load begins: document-gated
   // actions dispatched against a failed load settle immediately instead of
@@ -3714,14 +4443,6 @@ export class PdfJsViewerComponent
       | "user-interaction" = "property-change",
     level?: number,
   ): Promise<ActionExecutionResult> {
-    if (this.externalWindow && !this.externalWindowWarned) {
-      this.externalWindowWarned = true;
-      console.warn(
-        "PdfJsViewer: programmatic actions and event relays are not available " +
-          "in externalWindow mode - the postMessage channel only connects to " +
-          "the embedded iframe viewer.",
-      );
-    }
     const requiredReadiness = level ?? this.getRequiredReadinessLevel(action);
     const actionObj: ViewerAction = {
       id: `${source}-${action}-${++this.actionIdCounter}`,
@@ -3729,6 +4450,20 @@ export class PdfJsViewerComponent
       payload: payload,
       level: level,
     };
+
+    // No viewer to run it: an external window that is not open (never
+    // opened, blocked, closed, opened with noopener) or a viewer whose
+    // assets did not load. Settle now instead of queueing forever. Inputs
+    // are not lost by this: the next load applies the current values.
+    const unavailable = this.viewerUnavailableReason();
+    if (unavailable) {
+      return Promise.resolve({
+        actionId: actionObj.id,
+        success: false,
+        error: unavailable,
+        timestamp: Date.now(),
+      });
+    }
 
     // Document-gated action against a load that already failed: it can never
     // execute - settle now instead of queueing forever.

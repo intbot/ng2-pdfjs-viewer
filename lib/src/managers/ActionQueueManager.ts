@@ -150,13 +150,14 @@ export class ActionQueueManager {
     });
   }
 
-  // Drop queued actions (settling their callers' promises) and clear history
-  clearQueues(): void {
+  // Drop queued actions (settling their callers' promises) and clear history.
+  // The reason is what those callers read in result.error.
+  clearQueues(reason = "Action discarded: queue cleared"): void {
     for (const item of this.actionQueue) {
       item.action.resolver?.({
         actionId: item.action.id,
         success: false,
-        error: "Action discarded: queue cleared",
+        error: reason,
         timestamp: Date.now(),
       });
     }
@@ -165,8 +166,8 @@ export class ActionQueueManager {
   }
 
   // Full reset for a new document load (pdfSrc change / refresh)
-  reset(): void {
-    this.clearQueues();
+  reset(reason?: string): void {
+    this.clearQueues(reason);
     this.isDocumentLoaded = false;
     this.postMessageReadiness = 0;
   }
