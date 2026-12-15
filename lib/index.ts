@@ -53,6 +53,8 @@ export {
   NamedActionEvent,
   // Signature persistence hook
   PdfSignatureStorage,
+  // Served assets and installed package are different versions
+  ViewerAssetsMismatch,
 } from "./src/interfaces/ViewerTypes";
 
 // Bring-your-own-endpoint AI helper (no default network activity). The
