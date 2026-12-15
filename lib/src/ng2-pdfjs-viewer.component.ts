@@ -546,6 +546,67 @@ export function shallowEquals(a: any, b: any): boolean {
         color: #666;
         font-size: 14px;
         line-height: 1.4;
+        overflow-wrap: anywhere;
+      }
+
+      .ng2-pdfjs-error-dismiss {
+        position: absolute;
+        top: 8px;
+        right: 8px;
+        width: 32px;
+        height: 32px;
+        border: none;
+        border-radius: 4px;
+        background: transparent;
+        color: #666;
+        font-size: 20px;
+        line-height: 1;
+        cursor: pointer;
+      }
+
+      .ng2-pdfjs-error-dismiss:hover,
+      .ng2-pdfjs-error-dismiss:focus-visible {
+        background: rgba(0, 0, 0, 0.08);
+      }
+
+      /* Default error content on a dark viewer: theme="dark", or
+         theme="auto" (the default) on a device that prefers dark */
+      .ng2-pdfjs-theme-dark .ng2-pdfjs-error-overlay {
+        background: rgba(42, 42, 46, 0.94);
+      }
+
+      .ng2-pdfjs-theme-dark .ng2-pdfjs-error-title {
+        color: #f1f1f1;
+      }
+
+      .ng2-pdfjs-theme-dark .ng2-pdfjs-error-message,
+      .ng2-pdfjs-theme-dark .ng2-pdfjs-error-dismiss {
+        color: #c8c8c8;
+      }
+
+      .ng2-pdfjs-theme-dark .ng2-pdfjs-error-dismiss:hover,
+      .ng2-pdfjs-theme-dark .ng2-pdfjs-error-dismiss:focus-visible {
+        background: rgba(255, 255, 255, 0.12);
+      }
+
+      @media (prefers-color-scheme: dark) {
+        .ng2-pdfjs-theme-auto .ng2-pdfjs-error-overlay {
+          background: rgba(42, 42, 46, 0.94);
+        }
+
+        .ng2-pdfjs-theme-auto .ng2-pdfjs-error-title {
+          color: #f1f1f1;
+        }
+
+        .ng2-pdfjs-theme-auto .ng2-pdfjs-error-message,
+        .ng2-pdfjs-theme-auto .ng2-pdfjs-error-dismiss {
+          color: #c8c8c8;
+        }
+
+        .ng2-pdfjs-theme-auto .ng2-pdfjs-error-dismiss:hover,
+        .ng2-pdfjs-theme-auto .ng2-pdfjs-error-dismiss:focus-visible {
+          background: rgba(255, 255, 255, 0.12);
+        }
       }
 
       /* Default spinner animation */
@@ -708,6 +769,8 @@ export function shallowEquals(a: any, b: any): boolean {
       class="ng2-pdfjs-viewer-container"
       [class.ng2-has-custom-toolbar]="customToolbarTpl && !externalWindow"
       [class.ng2-has-custom-sidebar]="customSidebarTpl && !externalWindow"
+      [class.ng2-pdfjs-theme-dark]="theme === 'dark'"
+      [class.ng2-pdfjs-theme-auto]="!theme || theme === 'auto'"
     >
       <div
         class="ng2-pdfjs-custom-toolbar"
@@ -740,7 +803,7 @@ export function shallowEquals(a: any, b: any): boolean {
       
       <div
         class="ng2-pdfjs-loading-overlay"
-        *ngIf="showSpinner && isLoading && !externalWindow"
+        *ngIf="showSpinner && isLoading && !externalWindow && pdfSrc"
         [ngClass]="spinnerClass"
       >
         <ng-container
@@ -759,8 +822,9 @@ export function shallowEquals(a: any, b: any): boolean {
 
       <div
         class="ng2-pdfjs-error-overlay"
-        *ngIf="errorOverride && hasError && !externalWindow"
+        *ngIf="showErrorOverlay && hasError && !externalWindow"
         [ngClass]="errorClass"
+        role="alert"
       >
         <ng-container
           *ngIf="customErrorTpl; else defaultError"
@@ -779,6 +843,14 @@ export function shallowEquals(a: any, b: any): boolean {
               {{ currentErrorMessage }}
             </div>
           </div>
+          <button
+            type="button"
+            class="ng2-pdfjs-error-dismiss"
+            (click)="dismissError()"
+            aria-label="Dismiss error"
+          >
+            ×
+          </button>
         </ng-template>
       </div>
 
@@ -889,7 +961,10 @@ export class PdfJsViewerComponent
   // #region Event Outputs
   @Output() onBeforePrint: EventEmitter<void> = new EventEmitter();
   @Output() onAfterPrint: EventEmitter<void> = new EventEmitter();
-  @Output() onDocumentLoad: EventEmitter<void> = new EventEmitter();
+  // Emits the number of pages of the document, once it has loaded and PDF.js
+  // has set its initial view (page, zoom): a zoom or page set in the handler
+  // is not overwritten by that.
+  @Output() onDocumentLoad: EventEmitter<number> = new EventEmitter();
   @Output() onPageChange: EventEmitter<ChangedPage> = new EventEmitter();
   @Output() onScaleChange: EventEmitter<ChangedScale> = new EventEmitter();
   @Output() onRotationChange: EventEmitter<ChangedRotation> =
@@ -1256,9 +1331,19 @@ export class PdfJsViewerComponent
   // #endregion
 
   // #region Error Handling Properties
+  // A document that fails to load is reported in the viewer area (and by
+  // onDocumentError). The text is PDF.js's own message for the failure,
+  // unless errorMessage is set:
+  //  - errorOverride true: errorMessage replaces PDF.js's message;
+  //  - otherwise errorAppend true (the default): errorMessage follows it;
+  //  - errorAppend false: errorMessage replaces it.
   @Input() public errorOverride: boolean = false;
   @Input() public errorAppend: boolean = true;
   @Input() public errorMessage!: string;
+  // Set false to draw nothing when a document fails to load (an app that
+  // shows the failure itself, from onDocumentError). Covers customErrorTpl
+  // and, in external-window mode, the error bar in the pop-up's viewer.
+  @Input() public showErrorOverlay: boolean = true;
   @Input() public urlValidation: boolean = true;
   @Input() public customSecurityTpl!: TemplateRef<any>;
   
@@ -1347,6 +1432,14 @@ export class PdfJsViewerComponent
   // Error template button actions
   public reloadViewer(): void {
     this.refresh();
+  }
+
+  // Take the error display away (its own close button calls this); the
+  // viewer underneath is usable again, for example to open another file.
+  // The next failed load shows it again.
+  public dismissError(): void {
+    this.hasError = false;
+    this.cdr.markForCheck();
   }
 
   public goBack(): void {
@@ -1662,6 +1755,10 @@ export class PdfJsViewerComponent
   // #region Private Properties
   private _src!: string | Blob | Uint8Array | ArrayBuffer;
   private _page!: number;
+  // The [page] input's value is in the configuration sent for the current
+  // load, and the viewer has not confirmed that batch yet
+  private initialPagePending = false;
+  private initialPageToken = 0;
   private isPostMessageReady = false;
   private postMessageReadiness = 0;
   private initialConfigQueued = false;
@@ -1877,6 +1974,26 @@ export class PdfJsViewerComponent
           `ng2-pdfjs-viewer: page ${target} is outside this document (1 to ${pagesCount}); ignored.`,
         );
         return;
+      }
+      // The page this input had when the viewer came up is still on its way
+      // to the viewer (it goes with the configuration, once the document is
+      // in), and would land on top of a page assigned now, from an
+      // (onDocumentLoad) handler for one. Send this one after it.
+      if (this.initialPagePending) {
+        this.dispatchAction("set-page", target, "property-change");
+        return;
+      }
+      // Through the integration script when it is there: before PDF.js has
+      // set its initial view a plain assignment is overwritten by it, and
+      // the script hands the page to PDF.js as the initial one instead.
+      const api = this.viewerApi;
+      if (api) {
+        try {
+          api.updateControl("set-page", target);
+          return;
+        } catch {
+          // fall back to the plain assignment
+        }
       }
       app.page = target;
     } else {
@@ -2216,6 +2333,17 @@ export class PdfJsViewerComponent
     return this.iframe?.nativeElement?.contentWindow ?? null;
   }
 
+  // The integration script's own entry point in the viewer window, once it
+  // is up. Same-origin and synchronous, for the page setter.
+  private get viewerApi(): { updateControl(action: string, payload: any): any } | null {
+    try {
+      const api = this.viewerWindow?.Ng2PdfJsViewerAPI;
+      return api && typeof api.updateControl === "function" ? api : null;
+    } catch {
+      return null; // pop-up on another site
+    }
+  }
+
   // Whether a message event comes from this component's own viewer.
   private isFromOwnViewer(event: MessageEvent): boolean {
     if (!this.externalWindow) {
@@ -2491,13 +2619,18 @@ export class PdfJsViewerComponent
     }
   }
 
-  // Apply the documented errorMessage/errorAppend semantics to the raw
-  // viewer error before display
+  // Apply errorMessage / errorOverride / errorAppend to the raw viewer error
+  // before display. errorOverride wins over errorAppend, as it did up to
+  // 20.0.1 (errorAppend is true by default, so otherwise errorOverride with
+  // an errorMessage could never replace the text).
   private composeErrorMessage(raw: string): string {
-    if (this.errorMessage) {
-      return this.errorAppend ? `${raw} ${this.errorMessage}` : this.errorMessage;
+    if (!this.errorMessage) {
+      return raw;
     }
-    return raw;
+    if (this.errorOverride || !this.errorAppend) {
+      return this.errorMessage;
+    }
+    return `${raw} ${this.errorMessage}`;
   }
 
   private handleEventNotification(notification: any): void {
@@ -2528,7 +2661,9 @@ export class PdfJsViewerComponent
       // External window: when PDF.js never started there is nothing in the
       // pop-up to show the failure (a no-op once the viewer is running)
       if (eventData?.message) {
-        this.renderExternalWindowError(eventData.message);
+        this.renderExternalWindowError(
+          this.composeErrorMessage(eventData.message),
+        );
       }
       this.documentLoadFailed = true;
       // Lets a customErrorTpl tell e.g. 'UnsupportedBrowser' from a bad file
@@ -2745,29 +2880,35 @@ export class PdfJsViewerComponent
             this.documentLoaded = true;
             if (this.diagnosticLogs)
               console.debug("PdfJsViewer: The document has now been loaded!");
-            this.onDocumentLoad.emit();
-
-            // Project onPagesInit here. PDF.js fires the real 'pagesinit' once,
-            // BEFORE this handler map finishes registering (it lands between
-            // 'pagesinit' and 'scalechanging'), and the postMessage wrapper's own
-            // pagesInit relay is wired on 'documentloaded' too late for the
-            // one-shot - so onPagesInit never fired and the signals entry point's
-            // loaded()/totalPages() stayed empty. 'documentloaded' is reliably
-            // caught (it drives onDocumentLoad) and pagesCount is set by now.
-            const app = this.PDFViewerApplication;
-            const pagesCount = app?.pagesCount ?? app?.pdfDocument?.numPages;
-            if (typeof pagesCount === "number" && pagesCount > 0) {
-              this.onPagesInit.emit({ pagesCount });
-            }
 
             // Queue auto-actions with the property values current at THIS load
             this.queueAutoActionsForDocumentLoad();
 
             // Execute all queued auto-actions
             this.actionQueueManager.onDocumentLoaded();
+
+            // onDocumentLoad waits until PDF.js has set its initial view.
+            // 'documentloaded' usually comes a few milliseconds before that,
+            // and a zoom or page set from an (onDocumentLoad) handler in
+            // that gap was overwritten by the initial view. For a document
+            // loaded in ranges it comes after, and the event goes out now.
+            // isInitialViewSet is only ever false in the gap (a viewer
+            // without the flag reads as "set").
+            if (this.PDFViewerApplication?.isInitialViewSet === false) {
+              this.documentLoadPending = true;
+            } else {
+              this.emitDocumentLoad();
+            }
           },
 
+          // PDF.js dispatches this right after it has set the initial view
+          documentinit: () => this.emitPendingDocumentLoad(),
+
           pagesloaded: () => {
+            // No 'documentinit' (PDF.js skips it when setting the initial
+            // view failed): onDocumentLoad must still fire
+            this.emitPendingDocumentLoad();
+
             // Auto-print here: the PDF is fully ready for printing
             if (this.printOnLoad === true) {
               this.dispatchAction("trigger-print", true, "initial-load");
@@ -2843,6 +2984,33 @@ export class PdfJsViewerComponent
     document.addEventListener("webviewerloaded", webviewerLoadedHandler);
   }
 
+  // onDocumentLoad with the page count (the payload it had up to 20.0.1),
+  // then onPagesInit, in the order they have always had.
+  private emitDocumentLoad(): void {
+    this.documentLoadPending = false;
+    const app = this.PDFViewerApplication;
+    const pagesCount = app?.pagesCount ?? app?.pdfDocument?.numPages;
+    const known = typeof pagesCount === "number" && pagesCount > 0;
+    this.onDocumentLoad.emit(known ? pagesCount : 0);
+
+    // Project onPagesInit here. PDF.js fires the real 'pagesinit' once,
+    // BEFORE the handler map finishes registering (it lands between
+    // 'pagesinit' and 'scalechanging'), and the postMessage wrapper's own
+    // pagesInit relay is wired on 'documentloaded' too late for the
+    // one-shot - so onPagesInit never fired and the signals entry point's
+    // loaded()/totalPages() stayed empty. 'documentloaded' is reliably
+    // caught (it drives onDocumentLoad) and pagesCount is set by now.
+    if (known) {
+      this.onPagesInit.emit({ pagesCount });
+    }
+  }
+
+  private emitPendingDocumentLoad(): void {
+    if (this.documentLoadPending) {
+      this.emitDocumentLoad();
+    }
+  }
+
   private teardownPdfJsEventBindings(): void {
     if (this.webviewerLoadedHandler) {
       document.removeEventListener("webviewerloaded", this.webviewerLoadedHandler);
@@ -2898,6 +3066,18 @@ export class PdfJsViewerComponent
       }
     }
 
+    // External window: the failure is shown in the pop-up, by the viewer
+    // page itself (the overlay in this page is hidden with the iframe), so
+    // the error inputs go there.
+    if (this.externalWindow) {
+      add(3, "set-error-config", {
+        show: this.showErrorOverlay !== false,
+        message: this.errorMessage || "",
+        override: this.errorOverride === true,
+        append: this.errorAppend !== false,
+      });
+    }
+
     for (const action of ENABLE_EVENT_ACTIONS) {
       add(this.getRequiredReadinessLevel(action), action, true);
     }
@@ -2909,7 +3089,20 @@ export class PdfJsViewerComponent
 
     // Ascending level order so lower-readiness batches apply first
     for (const level of [...batches.keys()].sort((a, b) => a - b)) {
-      this.dispatchAction("configure", batches.get(level), "initial-load", level);
+      const steps = batches.get(level)!;
+      const applied = this.dispatchAction("configure", steps, "initial-load", level);
+      if (steps.some((step) => step.action === "set-page")) {
+        // Until the viewer has taken this batch, the page setter queues
+        // behind it (see the page setter)
+        const token = ++this.initialPageToken;
+        this.initialPagePending = true;
+        const settle = () => {
+          if (token === this.initialPageToken) {
+            this.initialPagePending = false;
+          }
+        };
+        applied.then(settle, settle);
+      }
     }
   }
 
@@ -3449,6 +3642,7 @@ export class PdfJsViewerComponent
     this.documentLoadFailed = false;
     // Text isn't extractable until the new document finishes loading.
     this.documentLoaded = false;
+    this.documentLoadPending = false;
     this.cdr.markForCheck();
 
     if (!this.setupExternalWindow()) {
@@ -3662,9 +3856,14 @@ export class PdfJsViewerComponent
           console.warn(
             "ng2-pdfjs-viewer: externalWindowOptions contains 'noopener' (or 'noreferrer'). " +
               "The document opens, but the browser gives this page no handle to that window, " +
-              "so the channel to it is unavailable: inputs such as showDownload, showPrint, " +
-              "theme, zoom and page are not applied there, methods such as setPage() resolve " +
-              "with success: false, and no outputs fire. Remove 'noopener' to get the channel.",
+              "so the channel to it is unavailable. The inputs that fit in the viewer URL are " +
+              "applied there as they are when it opens (the six button switches such as " +
+              "showDownload and showPrint, downloadOnLoad, printOnLoad, showLastPageOnLoad, " +
+              "rotateCW, rotateCCW, cursor, scroll, spread, locale, useOnlyCssZoom, " +
+              "downloadFileName, the error inputs, page, zoom, pageMode and namedDest). " +
+              "Everything else (theme and colors, the other show* inputs, later changes to " +
+              "any input) is not applied, methods such as setPage() resolve with " +
+              "success: false, and no outputs fire. Remove 'noopener' to get the channel.",
           );
         }
         return true;
@@ -3810,9 +4009,84 @@ export class PdfJsViewerComponent
       viewerUrl += `&ng2channel=${this.externalChannelId}`;
     }
 
+    // A noopener window has no channel: what the viewer URL can say, it says
+    const noChannel = this.externalWindow && this.externalNoOpener;
+    if (noChannel) {
+      viewerUrl += this.legacyUrlParams();
+    }
+
     // File last (see above): its optional #hash fragment must trail the URL.
     viewerUrl += `&file=${fileUrl}`;
+    if (noChannel) {
+      const hash = this.legacyUrlHash();
+      if (hash) {
+        viewerUrl += (fileUrl.includes("#") ? "&" : "#") + hash;
+      }
+    }
     return viewerUrl;
+  }
+
+  // The inputs a viewer URL can carry, under the parameter names the viewer
+  // took up to 20.0.1. postmessage-wrapper.js reads them when no component
+  // configures it, which is the case in a noopener window (and for a
+  // hand-built link to viewer.html). Only values that differ from the
+  // viewer's defaults are written.
+  private legacyUrlParams(): string {
+    let query = "";
+    const add = (name: string, value: string | boolean): void => {
+      query += `&${name}=${encodeURIComponent(String(value))}`;
+    };
+    if (this.showOpenFile === false) add("openFile", false);
+    if (this.showDownload === false) add("download", false);
+    if (this.showPrint === false) add("print", false);
+    if (this.showFind === false) add("find", false);
+    if (this.showFullScreen === false) add("fullScreen", false);
+    if (this.showViewBookmark === false) add("viewBookmark", false);
+    if (this.downloadOnLoad === true) add("startDownload", true);
+    if (this.printOnLoad === true) add("startPrint", true);
+    if (this.showLastPageOnLoad === true) add("lastpage", true);
+    if (this.rotateCW) add("rotatecw", true);
+    if (this.rotateCCW) add("rotateccw", true);
+    if (this._cursor && this._cursor !== "select") add("cursor", this._cursor);
+    if (this._scroll && this._scroll !== "vertical") add("scroll", this._scroll);
+    if (this._spread && this._spread !== "none") add("spread", this._spread);
+    if (this.locale) add("locale", this.locale);
+    if (this.useOnlyCssZoom === true) add("useOnlyCssZoom", true);
+    const fileName = this.downloadFileName || this.fetchedFileName;
+    if (fileName) add("fileName", fileName);
+    if (this.showErrorOverlay === false) {
+      add("errorShow", false);
+    } else if (this.errorMessage) {
+      add("errorMessage", this.errorMessage);
+      if (this.errorOverride) add("errorOverride", true);
+      if (!this.errorAppend) add("errorAppend", false);
+    }
+    return query;
+  }
+
+  // page, zoom, pageMode and namedDest travel in the URL fragment, which
+  // PDF.js reads itself (#page=3&zoom=150&pagemode=thumbs&nameddest=...). Its
+  // zoom is a percentage where ours is a scale factor.
+  private legacyUrlHash(): string {
+    const parts: string[] = [];
+    const page =
+      typeof this._page === "string" ? parseInt(this._page, 10) : this._page;
+    if (Number.isInteger(page) && page > 0) {
+      parts.push(`page=${page}`);
+    }
+    if (this._zoom && this._zoom !== "auto") {
+      const scale = Number(this._zoom);
+      parts.push(
+        `zoom=${scale > 0 ? Math.round(scale * 10000) / 100 : encodeURIComponent(this._zoom)}`,
+      );
+    }
+    if (this._pageMode && this._pageMode !== "none") {
+      parts.push(`pagemode=${encodeURIComponent(this._pageMode)}`);
+    }
+    if (typeof this.namedDest === "string" && this.namedDest.trim() !== "") {
+      parts.push(`nameddest=${encodeURIComponent(this.namedDest)}`);
+    }
+    return parts.join("&");
   }
 
   // Merge the dedicated convenience inputs with the raw pdfJsOptions
@@ -3940,6 +4214,7 @@ export class PdfJsViewerComponent
     this.currentErrorName = "";
     this.documentLoadFailed = false;
     this.documentLoaded = false;
+    this.documentLoadPending = false;
     this.cdr.markForCheck();
 
     // State the snapshot does not carry, because its setters dispatch once
@@ -4418,6 +4693,7 @@ export class PdfJsViewerComponent
     this.postMessageReadiness = 0;
     this.initialConfigQueued = false;
     this.documentLoaded = false;
+    this.documentLoadPending = false;
     // The event bus went with the window; there is nothing to unbind from
     this.pdfEventHandlers = undefined;
     this.isLoading = false;
@@ -4432,6 +4708,9 @@ export class PdfJsViewerComponent
   // True once the current document fires 'documentloaded'. getDocumentText()
   // awaits this so an AI 'ask' fired before render doesn't extract empty text.
   private documentLoaded = false;
+  // 'documentloaded' has fired, onDocumentLoad has not gone out yet: it is
+  // waiting for PDF.js to set the initial view (see the documentloaded handler)
+  private documentLoadPending = false;
 
   // Universal Action Dispatcher - ALL actions go through readiness-based queuing
   private dispatchAction(
