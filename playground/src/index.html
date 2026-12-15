@@ -16,10 +16,34 @@
       }
     })();
   </script>
-  <title>ng2-pdfjs-viewer · Playground</title>
+  <title>Angular PDF Viewer Live Demo · ng2-pdfjs-viewer playground</title>
   <base href="/" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="description" content="Interactive feature explorer for ng2-pdfjs-viewer — flip controls, watch the viewer react, copy the code." />
+  <meta name="description" content="Live demo of ng2-pdfjs-viewer, the open-source Angular PDF viewer: flip any input, watch the real viewer react, and copy the code. Annotations, forms, search, theming, read-aloud and more." />
+  <link rel="canonical" href="https://demo.angularpdf.com/" />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://demo.angularpdf.com/" />
+  <meta property="og:title" content="Angular PDF Viewer Live Demo · ng2-pdfjs-viewer" />
+  <meta property="og:description" content="Flip any input, watch the real Angular PDF viewer react, and copy the code." />
+  <meta property="og:image" content="https://angularpdf.com/img/ng2-pdfjs-viewer-social-card.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <script>
+    // GA4, same property as angularpdf.com. Only on the live site, so local runs don't count.
+    if (location.hostname === 'demo.angularpdf.com') {
+      var ga = document.createElement('script');
+      ga.async = true;
+      ga.src = 'https://www.googletagmanager.com/gtag/js?id=G-S113MX61D1';
+      document.head.appendChild(ga);
+      window.dataLayer = window.dataLayer || [];
+      function gtag() { dataLayer.push(arguments); }
+      gtag('js', new Date());
+      gtag('config', 'G-S113MX61D1');
+      // The feature pages are hash routes, which GA4 doesn't count as page views by itself.
+      addEventListener('hashchange', function () {
+        gtag('event', 'page_view', { page_location: location.href, page_title: document.title });
+      });
+    }
+  </script>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 96'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='.55' y2='1'%3E%3Cstop offset='0' stop-color='%23E40035'/%3E%3Cstop offset='.24' stop-color='%23F60A48'/%3E%3Cstop offset='.352' stop-color='%23F20755'/%3E%3Cstop offset='.494' stop-color='%23DC087D'/%3E%3Cstop offset='.745' stop-color='%239717E7'/%3E%3Cstop offset='1' stop-color='%236C00F5'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M28 12 H56 L74 30 V80 A4 4 0 0 1 70 84 H28 A4 4 0 0 1 24 80 V16 A4 4 0 0 1 28 12 Z' fill='url(%23g)'/%3E%3Cpath d='M56 12 V26 A4 4 0 0 0 60 30 H74 Z' fill='%23fff' fill-opacity='.4'/%3E%3Cpath d='M40 12 H50 V34 L45 29 L40 34 Z' fill='%23fff' fill-opacity='.9'/%3E%3Ctext x='49' y='73' text-anchor='middle' font-family='Arial, Helvetica, sans-serif' font-weight='800' font-size='17' fill='%23fff' letter-spacing='-.5'%3EPDF%3C/text%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />

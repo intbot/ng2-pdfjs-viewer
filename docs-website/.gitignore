@@ -7,6 +7,9 @@
 # Generated files
 .docusaurus
 .cache-loader
+# written by scripts/gen-seo.mjs before every build
+/src/generated
+/static/llms-full.txt
 
 # Misc
 .DS_Store

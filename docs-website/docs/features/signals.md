@@ -7,7 +7,7 @@ keywords: [angular pdf signals, zoneless pdf viewer angular, onpush pdf viewer, 
 
 Every piece of viewer state the component emits is also available as a read-only Angular signal. Instead of wiring up `(onPageChange)`, `(onScaleChange)`, and a dozen other bindings — each pushing into a field you then read in the template — you call one function and read `signals.page()`, `signals.totalPages()`, `signals.loaded()` directly.
 
-This lives in a separate entry point so the base package keeps its `>=10` peer range. Signals and `@angular/core/rxjs-interop` arrived in Angular 16, so **this feature needs Angular 16+**. Apps on older Angular never load it.
+This lives in a separate entry point. Signals and `@angular/core/rxjs-interop` arrived in Angular 16, the same floor as the package itself, so it works wherever the viewer does.
 
 ```typescript
 import { pdfViewerSignals, PdfViewerSignals } from 'ng2-pdfjs-viewer/signals';

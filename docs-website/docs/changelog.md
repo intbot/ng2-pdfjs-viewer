@@ -4,6 +4,8 @@ This page highlights what's new. The full, version-by-version record (including 
 
 ## Latest release
 
+**26.7.0** adds `ng add ng2-pdfjs-viewer`, which writes the PDF.js assets entry into `angular.json` for you, and `pdfSrc` now accepts an `ArrayBuffer`. The published package no longer lists `tslib` as a dependency.
+
 **26.6.1** is a documentation release: the README on npm is brought up to date and now invites questions by email. The code is the same as 26.6.0.
 
 **26.6.0** moves the bundled engine to **PDF.js 6.5.438** (from 6.4.299), Mozilla's current stable release, with their fixes for JPEG 2000 images, form scripting and damaged files. The component API is unchanged, and Safari and iOS 17 are still covered.

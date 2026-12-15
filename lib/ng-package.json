@@ -6,6 +6,16 @@
       "input": "pdfjs",
       "output": "pdfjs",
       "ignore": ["**/*.map", "web/debugger.*"]
+    },
+    {
+      "glob": "**/*.json",
+      "input": "schematics",
+      "output": "schematics"
+    },
+    {
+      "glob": "**/*.cjs",
+      "input": "schematics",
+      "output": "schematics"
     }
   ],
   "lib": {

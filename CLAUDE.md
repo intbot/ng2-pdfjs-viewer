@@ -15,7 +15,7 @@ neutral — describe code changes, not plans.
 
 ## Tech Stack
 
-- **Library:** Angular (peer dep `>=10`, built/tested on Angular 22 — requires Node ≥22.22/≥24.15
+- **Library:** Angular (peer dep `>=16`, built/tested on Angular 22 — requires Node ≥22.22/≥24.15
   and TypeScript 6.0 for the toolchain), TypeScript, packaged with
   **ng-packagr** → FESM2022. Bundled Mozilla **PDF.js** assets under `lib/pdfjs/`.
 - **Local dev link:** **yalc** wires the built lib into the playground for local development.
@@ -88,7 +88,9 @@ published `ng2-pdfjs-viewer` for Vercel builds; `yalc link` overrides it with yo
   `ActionQueueManager` — don't poke the iframe directly from the component.
 - Guard against feedback loops between user actions and `@Input()` writes — the component already
   distinguishes user-driven vs programmatic changes internally; preserve that when adding two-way state.
-- Keep the public `peerDependencies` range wide (`>=10`) — don't add hard Angular-version deps.
+- Keep the public `peerDependencies` range as wide as the build really supports (`>=16` today: the
+  Angular 22 build doesn't link on 13 or older and can't bind inputs on 14 and 15). Don't narrow it
+  further without testing, and smoke-test a stock Angular 16 app before a release that touches packaging.
 - PDF.js assets are shipped as package assets via `ng-package.json`; keep `lib/pdfjs/` and the
   build's minify/copy steps in sync when upgrading PDF.js.
 - Match the surrounding code's style; this is a long-lived library with many consumers — prefer

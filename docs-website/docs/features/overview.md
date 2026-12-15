@@ -7,7 +7,7 @@ keywords: [angular pdf viewer features, angular pdf annotations, angular pdf for
 
 Most of what you reach for in a PDF viewer is a declarative input or output here. Point `pdfSrc` at a file and the component renders, navigates, searches, prints, and zooms with no extra wiring. The table below is the whole feature surface; each row links to a guide with runnable code.
 
-[PDF.js](https://github.com/mozilla/pdf.js) 6.x is bundled, and the component is built and tested on [Angular](https://angular.dev) 22 (peer range stays `>=10`).
+[PDF.js](https://github.com/mozilla/pdf.js) 6.x is bundled, and the component is built and tested on [Angular](https://angular.dev) 22 (peer range `>=16`).
 
 ## Features
 
@@ -34,7 +34,7 @@ A few design choices worth knowing before you wire it up:
 
 - **One action path, no polling.** Every method call (go to page, set zoom, start read-aloud) is queued and runs once the viewer reports it's ready, so calls made before the PDF finishes loading don't get dropped or race the load. This replaced the timeout-based approach from v20.
 - **Templates, not HTML strings.** Loading spinners, error states, the toolbar, the sidebar, and per-page overlays are `<ng-template>`s you supply, so they keep your bindings and pass through Angular's sanitizer.
-- **A typed surface.** 30+ inputs, 24+ outputs, and 19+ Promise-returning methods, all typed. The [API reference](../api/component-inputs) is the full list.
+- **A typed surface.** 100+ inputs, 35 outputs, and 25+ Promise-returning methods, all typed. The [API reference](../api/component-inputs) is the full list.
 - **One same-origin iframe.** The bundled PDF.js viewer runs in a sandboxed, same-origin iframe, and the host-to-viewer `postMessage` bridge checks `event.source` in both directions. See [iframe security](./iframe-security).
 - **Mobile & touch.** Two-finger pinch-to-zoom and touch scrolling work on phones and tablets with no extra wiring — they're handled by the bundled PDF.js viewer. (Behaviour varies a little between iOS Safari and Android Chrome, so spot-check on your target devices.)
 

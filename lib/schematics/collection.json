@@ -2,8 +2,8 @@
   "$schema": "../node_modules/@angular-devkit/schematics/collection-schema.json",
   "schematics": {
     "ng-add": {
-      "description": "Add ng2-pdfjs-viewer to an Angular application.",
-      "factory": "./ng-add/index#ngAdd",
+      "description": "Add the ng2-pdfjs-viewer PDF.js assets entry to angular.json.",
+      "factory": "./ng-add/index.cjs#ngAdd",
       "schema": "./ng-add/schema.json"
     }
   }

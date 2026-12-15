@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="https://raw.githubusercontent.com/intbot/ng2-pdfjs-viewer/master/lib/pdf-viewer-banner.png" alt="#1 AI-enabled Angular PDF viewer* — ng2-pdfjs-viewer: feature-rich and comprehensive. 9M+ downloads, 0 runtime dependencies, 8 years (since 2018), Angular 10–22. *Of three open-source Angular PDF viewer packages on npm compared on 24 Nov 2026, the only one with a built-in AI assistant." width="880" />
+<img src="https://raw.githubusercontent.com/intbot/ng2-pdfjs-viewer/master/lib/pdf-viewer-banner.png" alt="#1 AI-enabled Angular PDF viewer* — ng2-pdfjs-viewer: feature-rich and comprehensive. 9M+ downloads, 0 runtime dependencies, 8 years (since 2018), Angular 16–22. *Of three open-source Angular PDF viewer packages on npm compared on 24 Nov 2026, the only one with a built-in AI assistant." width="880" />
 
 # ng2-pdfjs-viewer
 
@@ -12,7 +12,7 @@
 [![runtime dependencies](https://img.shields.io/badge/runtime%20deps-0-success?style=flat-square)](https://github.com/intbot/ng2-pdfjs-viewer/blob/master/BILL-OF-MATERIALS.md)
 [![types](https://img.shields.io/npm/types/ng2-pdfjs-viewer?style=flat-square)](https://www.npmjs.com/package/ng2-pdfjs-viewer)
 [![CodeQL](https://github.com/intbot/ng2-pdfjs-viewer/actions/workflows/github-code-scanning/codeql/badge.svg)](https://github.com/intbot/ng2-pdfjs-viewer/security/code-scanning)
-[![Angular](https://img.shields.io/badge/Angular-%3E%3D10-red?style=flat-square&logo=angular)](https://angular.dev)
+[![Angular](https://img.shields.io/badge/Angular-%3E%3D16-red?style=flat-square&logo=angular)](https://angular.dev)
 [![PDF.js](https://img.shields.io/badge/PDF.js-6.5.438-green?style=flat-square&logo=mozilla)](https://github.com/mozilla/pdf.js)
 [![license](https://img.shields.io/badge/license-Apache--2.0-blue?style=flat-square)](https://github.com/intbot/ng2-pdfjs-viewer/blob/master/LICENSE)
 [![DOI](https://img.shields.io/badge/DOI-10.5281%2Fzenodo.21584053-blue?style=flat-square)](https://doi.org/10.5281/zenodo.21584053)
@@ -36,7 +36,7 @@ search, printing, theming, annotations, e-signatures, AcroForms, read-aloud, and
 AI assistant — all driven by typed `@Input()`s and `@Output()` events, no iframe plumbing of your own.
 
 Shipping since **2018**, **9M+ downloads**, mobile-first, and built & verified on **Angular 22**
-while keeping a wide `>=10` peer range so existing apps upgrade without churn.
+with a `>=16` peer range: one package covers Angular 16 through 22.
 
 From France's data-protection regulator to Switzerland's federal tech institute, it's in
 production on five continents — [see who's using it ↓](#-used-in-production).
@@ -90,10 +90,13 @@ Using it too? Leave one line in [Who's using ng2-pdfjs-viewer?](https://github.c
 **1. Install**
 
 ```bash
-npm install ng2-pdfjs-viewer
+ng add ng2-pdfjs-viewer
 ```
 
-**2. Import the module** (or import the standalone component directly)
+`ng add` installs the package and adds the PDF.js assets entry to `angular.json` for you, so you
+can skip step 4. Plain `npm install ng2-pdfjs-viewer` works too; then do step 4 by hand.
+
+**2. Import the module** (in an `NgModule`, or in a standalone component's `imports`)
 
 ```typescript
 import { PdfJsViewerModule } from "ng2-pdfjs-viewer";
@@ -110,7 +113,7 @@ export class AppModule {}
 <ng2-pdfjs-viewer pdfSrc="assets/sample.pdf" [theme]="'dark'"></ng2-pdfjs-viewer>
 ```
 
-**4. Serve the PDF.js assets** — add them to your `angular.json` `assets` array:
+**4. Serve the PDF.js assets** (already done if you used `ng add`): add them to your `angular.json` `assets` array:
 
 ```json
 {
@@ -119,6 +122,11 @@ export class AppModule {}
   "output": "/assets/pdfjs"
 }
 ```
+
+> **Browser support:** PDF.js 6 targets current browsers. Safari and iOS are supported from
+> version 17, tested on real devices from iOS 17.0 to 18.5. On Safari and iOS 16 or older PDF.js 6
+> cannot run; the viewer stops loading and fires `onDocumentError` with
+> `name: 'UnsupportedBrowser'`, so your app decides what those users see.
 
 > **Production note:** PDF.js 6 ships ES modules (`.mjs`), localization (`.ftl`), and WebAssembly
 > (`.wasm`) assets. Make sure your web server returns the correct MIME types for them — see the
@@ -191,7 +199,7 @@ The README is the front door — the deep reference lives on the docs site and s
 | 🖥️ [Server-side examples](https://github.com/intbot/ng2-pdfjs-viewer/blob/master/Server-Side-Examples.md) | Streaming, authenticated fetch, signed URLs |
 | 📝 [Changelog](https://github.com/intbot/ng2-pdfjs-viewer/blob/master/CHANGELOG.md) | What changed, and behavior notes when upgrading |
 
-The component exposes **30+ inputs**, **24+ events**, and **19+ Promise-returning methods**.
+The component exposes **100+ inputs**, **35 events**, and **25+ Promise-returning methods**.
 The [API reference](https://angularpdf.com/docs/api/component-inputs) is the
 complete, typed list.
 

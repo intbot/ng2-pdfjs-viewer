@@ -9,12 +9,12 @@ Get ng2-pdfjs-viewer up and running in your Angular application in just a few mi
 
 ## Prerequisites
 
-- **Angular**: 14.0+ (verified through Angular 22) — peer range allows `>=10`, but the published build links on Angular 14+
+- **Angular**: 16.0+ (built and tested on Angular 22; also checked on a stock Angular 16 app)
 - **Node.js**: 18.0+ (for your app's tooling; newer Angular versions require newer Node)
 - **TypeScript**: 5.0+
 
 :::note Browser support
-The bundled PDF.js 6.x targets current browsers and uses JavaScript features that only arrived in Safari 18.4. The package fills those in with polyfills, so Safari and iOS 17 and later can run it. Safari and iOS 16 or older can't run PDF.js 6.x at all (Mozilla's own legacy build needs Safari 17 too). There the viewer stops loading and fires `onDocumentError` with `name: 'UnsupportedBrowser'`, so your app decides what those users see; see [error handling](./features/loading-documents.md#error-handling).
+The bundled PDF.js 6.x targets current browsers and uses JavaScript features that only arrived in Safari 18.4. The package fills those in with polyfills, so Safari and iOS 17 and later can run it (tested on real devices from iOS 17.0 to 18.5). Safari and iOS 16 or older can't run PDF.js 6.x at all (Mozilla's own legacy build needs Safari 17 too). There the viewer stops loading and fires `onDocumentError` with `name: 'UnsupportedBrowser'`, so your app decides what those users see; see [error handling](./features/loading-documents.md#error-handling).
 :::
 
 ## Installation
@@ -22,8 +22,11 @@ The bundled PDF.js 6.x targets current browsers and uses JavaScript features tha
 ### Step 1: Install the Package
 
 ```bash
-npm install ng2-pdfjs-viewer --save
+ng add ng2-pdfjs-viewer
 ```
+
+`ng add` installs the package and adds the PDF.js assets entry to your `angular.json`. If you
+prefer `npm install ng2-pdfjs-viewer --save`, add the assets entry yourself (shown below).
 
 ### Step 2: Import the Module
 

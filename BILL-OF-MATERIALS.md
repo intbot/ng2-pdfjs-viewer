@@ -5,10 +5,10 @@ A component and license inventory of the **published npm package** `ng2-pdfjs-vi
 | | |
 | --- | --- |
 | **Package** | `ng2-pdfjs-viewer` |
-| **Version** | 26.6.1 |
+| **Version** | 26.7.0 |
 | **License** | Apache-2.0 |
 | **Runtime npm dependencies** | **none** (zero) |
-| **Peer dependencies** | `@angular/common` `>=10`, `@angular/core` `>=10` |
+| **Peer dependencies** | `@angular/common` `>=16`, `@angular/core` `>=16` |
 | **Distribution** | FESM2022 (ng-packagr) + bundled PDF.js assets under `pdfjs/` |
 
 > Since 26.5.0 the package ships a machine-readable CycloneDX 1.5 SBOM, `sbom.json`, written
@@ -39,7 +39,8 @@ under it, so redistributing a modified copy of them follows the GPL's terms.
 
 ## 2. Runtime dependencies
 
-**None.** `dependencies` in `package.json` is empty. The package adds **zero transitive npm
+**None.** `dependencies` in the published `package.json` is empty (ng-packagr adds `tslib` to every
+Angular library by default; the build removes it after checking that no bundle imports it). The package adds **zero transitive npm
 supply chain** to a consuming application; the only third-party code it carries is what section 1 lists:
 PDF.js, its sub-components and the core-js polyfills compiled into it. Angular is a *peer* dependency (provided by the host app), not bundled.
 

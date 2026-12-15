@@ -5,6 +5,44 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [26.7.0] - 2026-12-15
+
+Bundled PDF.js: **6.5.438** (unchanged).
+
+### Added
+- `ng add ng2-pdfjs-viewer` now does the setup step people miss: after the CLI installs the
+  package, it adds the PDF.js assets entry to the app's `angular.json` and prints the import
+  line. It leaves an entry that is already there alone, and falls back to printing the manual
+  step if it can't find a build target.
+- `pdfSrc` accepts an `ArrayBuffer`, as the README already said it did. Until now only a URL
+  string, a `Blob` or a `Uint8Array` worked. The buffer is copied, so yours stays usable.
+
+### Changed
+- **A relative `pdfSrc` is now resolved against your app's base URL**, the way `<img src>` is.
+  `pdfSrc="assets/sample.pdf"` used to be handed to the viewer as-is and resolved against the
+  viewer's own folder (`assets/pdfjs/web/`), so the path in our own quick start returned a 404.
+  Absolute, protocol-relative and root-relative sources (`https://…`, `//…`, `/assets/…`) are
+  untouched. If you worked around the old behaviour with a path relative to the viewer folder
+  (for example `../../../docs/a.pdf`), switch to a root-relative or app-relative path.
+- **The peer range is now Angular `>=16`** (was `>=10`). This matches what the package can do:
+  on Angular 12 and 13 Angular's linker rejects it, and on 14 and 15 no `[input]` binding
+  compiles, because the package is built with Angular 22. Earlier releases installed on those
+  versions and then failed at build time; npm now reports the mismatch at install. The banner,
+  badge and docs say Angular 16 to 22.
+- The published package no longer lists `tslib` as a dependency. ng-packagr adds it to every
+  Angular library by default, but the compiled bundles never imported it. The build now removes
+  it and fails if an import ever appears, so `dependencies` in the published `package.json` is
+  empty.
+
+### Fixed
+- Apps whose `tsconfig.json` uses `"moduleResolution": "node"` without `skipLibCheck` (the Angular 16
+  default) failed to compile with `Cannot find module 'ng2-pdfjs-viewer/ai'`. The package now
+  carries a `typesVersions` entry for its `/ai` and `/signals` entry points, so that setup builds.
+- Docs: the API counts were years out of date (now 100+ inputs, 35 events, 25+ Promise-returning
+  methods), the quick start no longer suggests a standalone component import that doesn't exist
+  (import `PdfJsViewerModule` in a standalone component's `imports`), and the README states
+  browser support: Safari and iOS 17 or later.
+
 ## [26.6.1] - 2026-12-07
 
 No code changes. The component and the bundled PDF.js 6.5.438 are the same as 26.6.0.

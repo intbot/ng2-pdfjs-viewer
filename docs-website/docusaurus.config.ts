@@ -62,6 +62,8 @@ const config: Config = {
             'https://github.com/intbot/ng2-pdfjs-viewer/tree/master/docs-website/',
         },
         blog: false, // Disable blog
+        // The search results page has no content of its own; keep it out of the sitemap.
+        sitemap: { ignorePatterns: ['/search'] },
         theme: {
           customCss: './src/css/custom.css',
         },
@@ -196,8 +198,8 @@ const config: Config = {
       additionalLanguages: ['typescript', 'javascript', 'bash', 'json'],
     },
     metadata: [
-      { name: 'keywords', content: 'angular pdf viewer, angular-pdf-viewer, pdf-viewer, pdf-reader, PDF, pdfjs, pdf.js, ng2-pdfjs-viewer, angular-component, angular-pdf, angular 2 - 22, angular 22, angular-library, typescript, javascript, pdf-rendering, pdf-annotations, pdf-forms, pdf-signature, pdf-search, pdf-zoom, pdf-printing, text-to-speech, mobile-first, accessibility, open-source'},
-      {name: 'description', content: 'The most comprehensive Angular PDF viewer, powered by Mozilla PDF.js 6 — view, annotate, sign, fill forms, search, and read aloud from one component. Supports Angular 10 through 22.'},
+      { name: 'keywords', content: 'angular pdf viewer, angular-pdf-viewer, pdf-viewer, pdf-reader, PDF, pdfjs, pdf.js, ng2-pdfjs-viewer, angular-component, angular-pdf, angular 16 - 22, angular 22, angular-library, typescript, javascript, pdf-rendering, pdf-annotations, pdf-forms, pdf-signature, pdf-search, pdf-zoom, pdf-printing, text-to-speech, mobile-first, accessibility, open-source'},
+      {name: 'description', content: 'The most comprehensive Angular PDF viewer, powered by Mozilla PDF.js 6 — view, annotate, sign, fill forms, search, and read aloud from one component. Supports Angular 16 through 22.'},
       {property: 'og:description', content: 'The most comprehensive Angular PDF viewer, powered by Mozilla PDF.js 6. Annotations, forms, signatures, search, and read-aloud from one Angular component.'},
       // og:image / twitter:image are emitted from themeConfig.image above.
       // twitter:card must be a card TYPE, not an image path.

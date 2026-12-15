@@ -1,5 +1,5 @@
 ---
-description: "ng2-pdfjs-viewer by the numbers: 9M+ downloads, on npm since 2018, Angular 10 through 22 in one package, PDF.js 6 bundled, zero runtime dependencies, 30+ inputs and 24+ events."
+description: "ng2-pdfjs-viewer by the numbers: 9M+ downloads, on npm since 2018, Angular 16 through 22 in one package, PDF.js 6 bundled, zero runtime dependencies, 100+ inputs and 35 events."
 keywords: [ng2-pdfjs-viewer stats, angular pdf viewer downloads, angular pdf viewer versions supported, angular pdf viewer dependencies]
 ---
 
@@ -15,10 +15,10 @@ counts come from the npm registry.
 | On npm since | 2018 |
 | Total downloads | <Downloads /> |
 | Weekly downloads | ~52,000 (June 2026) |
-| Angular versions supported | 10 through 22, from one package (peer range `>=10`) |
+| Angular versions supported | 16 through 22, from one package (peer range `>=16`) |
 | PDF.js engine | [PDF.js](https://github.com/mozilla/pdf.js) 6.x, bundled (no separate `pdfjs-dist` to manage) |
 | Runtime dependencies | 0 (beyond Angular itself) |
-| Public API | 30+ inputs, 24+ outputs, 19+ Promise-returning methods, all typed |
+| Public API | 100+ inputs, 35 outputs, 25+ Promise-returning methods, all typed |
 | License | Apache-2.0 |
 | Bundled assets | PDF.js viewer + worker, served from your app |
 

@@ -1419,7 +1419,7 @@ export class PdfJsViewerComponent
   // #endregion
 
   // #region Private Properties
-  private _src!: string | Blob | Uint8Array;
+  private _src!: string | Blob | Uint8Array | ArrayBuffer;
   private _page!: number;
   private isPostMessageReady = false;
   private postMessageReadiness = 0;
@@ -1604,7 +1604,7 @@ export class PdfJsViewerComponent
   }
 
   @Input()
-  public set pdfSrc(_src: string | Blob | Uint8Array) {
+  public set pdfSrc(_src: string | Blob | Uint8Array | ArrayBuffer) {
     this._src = _src;
   }
 
@@ -3148,15 +3148,32 @@ export class PdfJsViewerComponent
       const url = URL.createObjectURL(this._src);
       this.releaseUrl = () => URL.revokeObjectURL(url);
       return encodeURIComponent(url);
-    } else if (this._src instanceof Uint8Array) {
+    } else if (this._src instanceof Uint8Array || this._src instanceof ArrayBuffer) {
       // A typed-array view is a valid BlobPart; using it directly respects
-      // byteOffset/byteLength (the raw .buffer of a subarray would not)
+      // byteOffset/byteLength (the raw .buffer of a subarray would not).
+      // An ArrayBuffer is one too; the Blob copies it, so the caller's
+      // buffer is not detached.
       const blob = new Blob([this._src as BlobPart], { type: "application/pdf" });
       const url = URL.createObjectURL(blob);
       this.releaseUrl = () => URL.revokeObjectURL(url);
       return encodeURIComponent(url);
     } else {
-      return this._src;
+      return this.resolveRelativeSrc(this._src);
+    }
+  }
+
+  // A relative string source ("assets/sample.pdf") is resolved against the
+  // app's base URL, the way <img src> is. Left as-is it would be resolved by
+  // viewer.html against its own folder (assets/pdfjs/web/) and 404. Absolute,
+  // protocol-relative and root-relative sources pass through untouched.
+  private resolveRelativeSrc(src: string): string {
+    if (/^([a-z][a-z0-9+.-]*:|\/)/i.test(src) || typeof document === "undefined") {
+      return src;
+    }
+    try {
+      return new URL(src, document.baseURI).href;
+    } catch {
+      return src;
     }
   }
 

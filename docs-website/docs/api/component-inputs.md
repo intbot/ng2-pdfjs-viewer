@@ -7,7 +7,7 @@ Complete reference for all ng2-pdfjs-viewer component input properties.
 ### Core Properties
 
 #### `pdfSrc`
-- **Type**: `string | Blob | Uint8Array`
+- **Type**: `string | Blob | Uint8Array | ArrayBuffer`
 - **Default**: `undefined`
 - **Description**: The source of the PDF document to display
 
@@ -817,7 +817,7 @@ this.pdfViewer.page = 5; // Go to page 5
 ```
 
 #### `pdfSrc` (getter/setter)
-- **Type**: `string | Blob | Uint8Array`
+- **Type**: `string | Blob | Uint8Array | ArrayBuffer`
 - **Description**: Current PDF source
 
 ```typescript
@@ -928,7 +928,7 @@ These properties are deprecated and will be removed in future versions. Use the 
 type Theme = 'light' | 'dark' | 'auto';
 
 // Source types
-type PdfSource = string | Blob | Uint8Array;
+type PdfSource = string | Blob | Uint8Array | ArrayBuffer;
 
 // Zoom types
 type ZoomValue = string | number;
