@@ -8,6 +8,10 @@
 ## Start here
 - [Full documentation as one text file](https://angularpdf.com/llms-full.txt): every docs page, for agents that want it all.
 - [Display a PDF in Angular](https://angularpdf.com/docs/guides/display-pdf-in-angular): the shortest working setup, from a URL, a Blob or bytes from an API.
+- [Angular 22 tutorial](https://angularpdf.com/docs/guides/angular-22-standalone-signals): a new standalone app with `ng add`, signals and Promise-returning methods.
+- [Several viewers on one page](https://angularpdf.com/docs/guides/multiple-viewers): `viewerId`, side-by-side layouts, lifecycle.
+- [Server-side rendering](https://angularpdf.com/docs/guides/server-side-rendering): what happens under Angular SSR and hydration.
+- [Troubleshooting](https://angularpdf.com/docs/guides/troubleshooting): blank viewer, `.mjs` MIME types, 404s, CORS, CSP, stale assets.
 - [What it is](https://angularpdf.com/docs/intro): one-component overview and install.
 - [Getting started](https://angularpdf.com/docs/getting-started): install, serve the PDF.js assets, first viewer.
 - [Installation](https://angularpdf.com/docs/installation): the `angular.json` assets step.
@@ -24,6 +28,11 @@
 - [Content protection](https://angularpdf.com/docs/features/content-protection): block print/download/selection, watermark. Client-side deterrence, not DRM.
 - [Theming](https://angularpdf.com/docs/features/theming): theme object or CSS variables; true dark-mode page rendering via `pageColors`.
 - [Accessibility](https://angularpdf.com/docs/features/accessibility): screen-reader text layer, tagged-PDF structure, keyboard chrome (WCAG/EAA).
+
+## Upgrading and migrating
+- [Upgrading from 20.x or older](https://angularpdf.com/docs/migration/overview): the PDF.js 2.2 to 6.5 jump, renamed inputs, Angular versions per release.
+- [From ng2-pdf-viewer](https://angularpdf.com/docs/migration/from-ng2-pdf-viewer): input and event mapping, and when to stay.
+- [From a fork such as @kariudo/ng2-pdfjs-viewer](https://angularpdf.com/docs/migration/from-forks): how to move back to this package.
 
 ## Reference
 - [Component inputs](https://angularpdf.com/docs/api/component-inputs)

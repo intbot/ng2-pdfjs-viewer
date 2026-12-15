@@ -2,6 +2,8 @@
 
 Complete reference for all ng2-pdfjs-viewer component input properties.
 
+As of 26.7.0 the component declares 101 `@Input()` properties. Nine of them are deprecated aliases, listed under [Deprecated Properties](#deprecated-properties).
+
 ## Basic Configuration
 
 ### Core Properties
@@ -9,7 +11,7 @@ Complete reference for all ng2-pdfjs-viewer component input properties.
 #### `pdfSrc`
 - **Type**: `string | Blob | Uint8Array | ArrayBuffer`
 - **Default**: `undefined`
-- **Description**: The source of the PDF document to display
+- **Description**: The source of the PDF document to display. A relative string URL is resolved against the app's base URL, the way `<img src>` is. Changing a bound `[pdfSrc]` after load reloads the viewer with the new document. There is no `pdfSrcChange` output.
 
 ```typescript
 // String URL
@@ -20,6 +22,20 @@ pdfSrc = new Blob([pdfData], { type: 'application/pdf' });
 
 // Uint8Array
 pdfSrc = new Uint8Array(pdfBuffer);
+
+// ArrayBuffer
+pdfSrc = await response.arrayBuffer();
+```
+
+The current source can also be read from a component reference. Assigning `pdfSrc` in code only stores the value; call `refresh()` to load it.
+
+```typescript
+// Get current PDF source
+const currentSrc = this.pdfViewer.pdfSrc; // Returns current PDF source
+
+// Set PDF source in code, then load it
+this.pdfViewer.pdfSrc = 'assets/new-document.pdf';
+this.pdfViewer.refresh();
 ```
 
 #### `showSpinner`
@@ -42,8 +58,8 @@ viewerId = 'my-custom-viewer-id';
 
 #### `viewerFolder`
 - **Type**: `string`
-- **Default**: `undefined`
-- **Description**: Custom PDF.js folder path for custom builds
+- **Default**: `undefined` (the viewer loads from `assets/pdfjs`)
+- **Description**: Custom PDF.js folder path for custom builds. The viewer page is loaded from `{viewerFolder}/web/viewer.html`.
 
 ```typescript
 viewerFolder = 'assets/custom-pdfjs';
@@ -52,19 +68,10 @@ viewerFolder = 'assets/custom-pdfjs';
 #### `externalWindow`
 - **Type**: `boolean`
 - **Default**: `false`
-- **Description**: Open PDF viewer in external window
+- **Description**: Open PDF viewer in external window. Pair with [`target`](#target) and [`externalWindowOptions`](#externalwindowoptions). Programmatic actions (`setPage()`, `triggerPrint()` and the other queued methods) and relayed events are not available in this mode, because the message channel only connects to the embedded iframe viewer. The component logs one console warning when an action is attempted.
 
 ```typescript
 externalWindow = true;
-```
-
-#### `target`
-- **Type**: `string`
-- **Default**: `'_blank'`
-- **Description**: Target for external window (when externalWindow is true)
-
-```typescript
-target = '_blank'; // or '_self', '_parent', '_top'
 ```
 
 #### `downloadFileName`
@@ -79,7 +86,7 @@ downloadFileName = 'my-document.pdf';
 #### `locale`
 - **Type**: `string`
 - **Default**: `undefined`
-- **Description**: Language/locale setting for the viewer
+- **Description**: Language/locale setting for the viewer. PDF.js reads it only at startup, so changing it after load reloads the viewer.
 
 ```typescript
 locale = 'en-US'; // or 'es-ES', 'fr-FR', etc.
@@ -163,11 +170,11 @@ showViewBookmark = false; // Hide bookmark button
 
 #### `showAnnotations`
 - **Type**: `boolean`
-- **Default**: `false`
-- **Description**: Show/hide the annotations button
+- **Default**: `true`
+- **Description**: Show/hide the annotation editor buttons (highlight, text, draw and stamp, plus the opt-in signature and comment editors)
 
 ```typescript
-showAnnotations = true; // Show annotations button
+showAnnotations = false; // Hide the editing buttons
 ```
 
 ## Auto-Action Properties
@@ -176,9 +183,10 @@ Auto actions are executed automatically when the PDF document loads successfully
 
 ### When Auto Actions Execute
 - **Trigger**: When `onDocumentLoad` event fires (PDF fully loaded)
-- **Order**: Actions execute in the order they are defined
+- **Order**: Fixed by the component. Download and last-page run when the document has loaded; print waits until all pages have loaded
 - **Timing**: After the PDF viewer is fully initialized and ready
 - **One-time**: Each auto action executes only once per document load
+- **Later changes**: `downloadOnLoad`, `printOnLoad` and `showLastPageOnLoad` are read at document load, so changing them afterwards takes effect at the next load
 
 ### Automatic Actions on Load
 
@@ -248,16 +256,16 @@ namedDest = 'chapter.1'; // Go to chapter 1
 #### `errorOverride`
 - **Type**: `boolean`
 - **Default**: `false`
-- **Description**: Override default error display with custom template
+- **Description**: Show the component's own error overlay when a document fails to load. The overlay renders `customErrorTpl` when one is set, otherwise a built-in message.
 
 ```typescript
-errorOverride = true; // Use custom error template
+errorOverride = true; // Show the component's error overlay
 ```
 
 #### `errorAppend`
 - **Type**: `boolean`
 - **Default**: `true`
-- **Description**: Append custom message to default error message
+- **Description**: Only used when `errorMessage` is set. `true` appends `errorMessage` to the viewer's error text; `false` replaces the text with it.
 
 ```typescript
 errorAppend = false; // Replace default error message
@@ -312,22 +320,27 @@ errorMessage = 'Failed to load document. Please try again.';
 - **Default**: `true`
 - **Description**: Show/hide right toolbar section
 
+#### `showSecondaryToolbarToggle`
+- **Type**: `boolean`
+- **Default**: `true`
+- **Description**: Show/hide the button that opens the secondary toolbar (the tools menu)
+
 ### Sidebar Controls
 
 #### `showSidebar`
 - **Type**: `boolean`
 - **Default**: `true`
-- **Description**: Show/hide the sidebar
+- **Description**: Show/hide the sidebar and its toggle button
 
 #### `showSidebarLeft`
 - **Type**: `boolean`
 - **Default**: `true`
-- **Description**: Show/hide left sidebar content
+- **Description**: Show/hide the view selector in the sidebar header
 
 #### `showSidebarRight`
 - **Type**: `boolean`
 - **Default**: `true`
-- **Description**: Show/hide right sidebar content
+- **Description**: Show/hide the current-outline-item button in the sidebar header
 
 ## Theming & Appearance
 
@@ -335,7 +348,7 @@ errorMessage = 'Failed to load document. Please try again.';
 
 #### `theme`
 - **Type**: `'light' | 'dark' | 'auto'`
-- **Default**: `'light'`
+- **Default**: `'auto'`
 - **Description**: Overall theme of the viewer
 
 ```typescript
@@ -345,7 +358,7 @@ theme = 'auto'; // Auto-detect based on system preference
 
 #### `primaryColor`
 - **Type**: `string`
-- **Default**: `'#3f51b5'`
+- **Default**: `undefined` (the theme's own color)
 - **Description**: Primary color for UI elements
 
 ```typescript
@@ -354,12 +367,12 @@ primaryColor = '#ff6b6b'; // Custom primary color
 
 #### `backgroundColor`
 - **Type**: `string`
-- **Default**: `'#ffffff'`
+- **Default**: `undefined` (the theme's own color)
 - **Description**: Background color of the viewer
 
 #### `textColor`
 - **Type**: `string`
-- **Default**: `'#333333'`
+- **Default**: `undefined` (the theme's own color)
 - **Description**: Text color for UI elements
 
 #### `pageBorderColor`
@@ -372,7 +385,7 @@ pageBorderColor = '#cccccc'; // Light gray borders
 ```
 
 #### `pageSpacing`
-- **Type**: `object`
+- **Type**: `{ margin?: string; spreadMargin?: string; border?: string }`
 - **Default**: `undefined`
 - **Description**: Control page spacing and margins (overrides PDF.js defaults)
 
@@ -437,7 +450,7 @@ The viewer is CSP-compliant by default, including `customCSS`, with no nonce.
 #### `iframeTitle`
 
 - **Type**: `string`
-- **Default**: `'PDF document viewer'`
+- **Default**: `undefined` (the iframe's title is then `'PDF document viewer'`)
 - **Description**: Accessible title for the iframe element. Improves accessibility for screen readers.
 
 ```typescript
@@ -453,18 +466,25 @@ iframeTitle = 'User Manual - Chapter 3';
 #### `themeConfig`
 - **Type**: `ThemeConfig`
 - **Default**: `undefined`
-- **Description**: Advanced theme configuration object
+- **Description**: Advanced theme configuration object. Sets the individual theme inputs in one binding; keys you leave out are not changed. The setter copies every key below except `iframeTitle`, so bind the [`iframeTitle`](#iframetitle) input directly.
 
 ```typescript
 interface ThemeConfig {
   theme?: 'light' | 'dark' | 'auto';
   primaryColor?: string;
   backgroundColor?: string;
+  pageBorderColor?: string;
+  pageSpacing?: {
+    margin?: string;
+    spreadMargin?: string;
+    border?: string;
+  };
+  toolbarColor?: string;
   textColor?: string;
   borderRadius?: string;
   customCSS?: string;
-  cspNonce?: string;  // Optional CSP nonce
-  iframeTitle?: string;  // Optional iframe title for accessibility
+  cspNonce?: string;  // Ignored since 26.5.0
+  iframeTitle?: string;  // Declared on the type, not applied by the setter
 }
 
 themeConfig: ThemeConfig = {
@@ -478,32 +498,34 @@ themeConfig: ThemeConfig = {
 
 ## Convenience Configuration Objects
 
+Each object input copies the keys you set onto the matching individual inputs. Keys you leave out keep their current value. These inputs are write-only: they have a setter and no getter.
+
 ### Group Visibility
 
 #### `groupVisibility`
 - **Type**: `GroupVisibilityConfig`
 - **Default**: `undefined`
-- **Description**: Control visibility of toolbar button groups
+- **Description**: Control visibility of the toolbar and sidebar groups. Each key maps to the input of the same name with a `show` prefix (`toolbarLeft` sets `showToolbarLeft`).
 
 ```typescript
 interface GroupVisibilityConfig {
-  download?: boolean;
-  print?: boolean;
-  find?: boolean;
-  fullScreen?: boolean;
-  openFile?: boolean;
-  viewBookmark?: boolean;
-  annotations?: boolean;
+  toolbarLeft?: boolean;
+  toolbarMiddle?: boolean;
+  toolbarRight?: boolean;
+  secondaryToolbarToggle?: boolean;
+  sidebar?: boolean;
+  sidebarLeft?: boolean;
+  sidebarRight?: boolean;
 }
 
 groupVisibility: GroupVisibilityConfig = {
-  "download": true,
-  "print": true,
-  "find": true,
-  "fullScreen": true,
-  "openFile": true,
-  "viewBookmark": true,
-  "annotations": false
+  "toolbarLeft": true,
+  "toolbarMiddle": true,
+  "toolbarRight": true,
+  "secondaryToolbarToggle": true,
+  "sidebar": true,
+  "sidebarLeft": true,
+  "sidebarRight": true
 };
 ```
 
@@ -512,18 +534,28 @@ groupVisibility: GroupVisibilityConfig = {
 #### `controlVisibility`
 - **Type**: `ControlVisibilityConfig`
 - **Default**: `undefined`
-- **Description**: Fine-grained control over individual UI elements
+- **Description**: Fine-grained control over individual toolbar buttons. Each key maps to the input of the same name with a `show` prefix (`download` sets `showDownload`).
 
 ```typescript
 interface ControlVisibilityConfig {
-  showToolbarLeft?: boolean;
-  showToolbarMiddle?: boolean;
-  showToolbarRight?: boolean;
-  showSecondaryToolbarToggle?: boolean;
-  showSidebar?: boolean;
-  showSidebarLeft?: boolean;
-  showSidebarRight?: boolean;
+  openFile?: boolean;
+  download?: boolean;
+  print?: boolean;
+  fullScreen?: boolean;
+  find?: boolean;
+  viewBookmark?: boolean;
+  annotations?: boolean;
 }
+
+controlVisibility: ControlVisibilityConfig = {
+  "download": true,
+  "print": true,
+  "find": true,
+  "fullScreen": true,
+  "openFile": true,
+  "viewBookmark": true,
+  "annotations": false
+};
 ```
 
 ### Auto Actions
@@ -608,15 +640,20 @@ autoActions: AutoActionConfig = {
 #### `errorHandling`
 - **Type**: `ErrorConfig`
 - **Default**: `undefined`
-- **Description**: Advanced error handling configuration
+- **Description**: Sets [`errorMessage`](#errormessage), [`errorOverride`](#erroroverride) and [`errorAppend`](#errorappend) in one binding
 
 ```typescript
 interface ErrorConfig {
-  showErrors?: boolean;
-  customErrorMessages?: { [key: string]: string };
-  retryAttempts?: number;
-  retryDelay?: number;
+  message?: string;    // sets errorMessage
+  override?: boolean;  // sets errorOverride
+  append?: boolean;    // sets errorAppend
 }
+
+errorHandling: ErrorConfig = {
+  override: true,
+  append: false,
+  message: 'Failed to load document. Please try again.'
+};
 ```
 
 ### Viewer Configuration
@@ -624,24 +661,23 @@ interface ErrorConfig {
 #### `viewerConfig`
 - **Type**: `ViewerConfig`
 - **Default**: `undefined`
-- **Description**: PDF.js viewer configuration options
+- **Description**: Sets `showSpinner`, `useOnlyCssZoom`, `diagnosticLogs`, `locale`, `externalLinkTarget` and `rememberLastView` in one binding. For raw PDF.js options such as `maxCanvasPixels` or `textLayerMode`, use [`pdfJsOptions`](#pdfjsoptions).
 
 ```typescript
 interface ViewerConfig {
-  defaultZoomValue?: string;
-  maxCanvasPixels?: number;
-  textLayerMode?: number;
-  annotationMode?: number;
-  imageResourcesPath?: string;
-  cMapUrl?: string;
-  cMapPacked?: boolean;
+  showSpinner?: boolean;
+  useOnlyCssZoom?: boolean;
+  diagnosticLogs?: boolean;
+  locale?: string;
+  externalLinkTarget?: ExternalLinkTarget;
+  rememberLastView?: boolean;
 }
 ```
 
 ### Layout Configuration
 
 #### `toolbarDensity`
-- **Type**: `'compact' | 'normal' | 'comfortable'`
+- **Type**: `ToolbarDensity` (`'default' | 'compact' | 'comfortable'`)
 - **Default**: `'default'`
 - **Description**: Density of toolbar buttons
 
@@ -661,7 +697,7 @@ sidebarWidth = '25%'; // Percentage width
 ```
 
 #### `toolbarPosition`
-- **Type**: `'top' | 'bottom'`
+- **Type**: `ToolbarPosition` (`'top' | 'bottom'`)
 - **Default**: `'top'`
 - **Description**: Position of the toolbar
 
@@ -670,7 +706,7 @@ toolbarPosition = 'bottom'; // Move toolbar to bottom
 ```
 
 #### `sidebarPosition`
-- **Type**: `'left' | 'right'`
+- **Type**: `SidebarPosition` (`'left' | 'right'`)
 - **Default**: `'left'`
 - **Description**: Position of the sidebar
 
@@ -695,11 +731,11 @@ responsiveBreakpoint = '768px'; // CSS breakpoint
 
 ```typescript
 interface LayoutConfig {
-  toolbarDensity?: 'compact' | 'normal' | 'comfortable';
+  toolbarDensity?: 'default' | 'compact' | 'comfortable';
   sidebarWidth?: string;
   toolbarPosition?: 'top' | 'bottom';
   sidebarPosition?: 'left' | 'right';
-  responsiveBreakpoint?: number;
+  responsiveBreakpoint?: string | number;
 }
 
 layoutConfig: LayoutConfig = {
@@ -713,7 +749,7 @@ layoutConfig: LayoutConfig = {
 
 ## Two-Way Bound Properties
 
-These properties support two-way data binding with Angular's `[(property)]` syntax. They automatically emit change events when modified programmatically or by user interaction.
+These properties support two-way data binding with Angular's `[(property)]` syntax. Each one has a matching `...Change` output that emits when the user changes the value in the viewer. The five view-state inputs (`zoom`, `cursor`, `scroll`, `spread`, `pageMode`) also emit when you set a new value in code.
 
 ### Two-Way Binding Properties
 - `zoom` - Zoom level with `zoomChange` event
@@ -721,11 +757,13 @@ These properties support two-way data binding with Angular's `[(property)]` synt
 - `scroll` - Scroll mode with `scrollChange` event
 - `spread` - Spread mode with `spreadChange` event
 - `pageMode` - Page mode with `pageModeChange` event
-- `page` - Current page number (read-only, no change event)
-- `pdfSrc` - PDF source (read-only, no change event)
+- `annotationEditor` - Active annotation editor with `annotationEditorChange` event
+- `formData` - Form field values with `formDataChange` event
 
 ### One-Way Binding Properties
-- `rotation` - Document rotation (one-way only, no change event)
+- `rotation` - Document rotation (one-way only, no change event; listen to `onRotationChange`)
+- `page` - Current page number (no change event; listen to `onPageChange`)
+- `pdfSrc` - PDF source (no change event)
 
 ## Getter/Setter Properties
 
@@ -733,7 +771,8 @@ These properties support two-way data binding with Angular's `[(property)]` synt
 
 #### `zoom` (getter/setter)
 - **Type**: `string`
-- **Description**: Current zoom level of the PDF
+- **Default**: `'auto'`
+- **Description**: Current zoom level of the PDF. Accepts `auto`, `page-fit`, `page-width`, `page-actual`, a scale factor such as `'1.5'`, or a percentage such as `'150%'`.
 
 ```typescript
 // Get current zoom
@@ -746,7 +785,8 @@ this.pdfViewer.zoom = 'page-width'; // Fit to page width
 
 #### `rotation` (getter/setter)
 - **Type**: `number`
-- **Description**: Current rotation angle in degrees
+- **Default**: `0`
+- **Description**: Current rotation angle in degrees. Supports `0`, `90`, `180` and `270`; other multiples of 90 are normalized into that range (`-90` becomes `270`).
 
 ```typescript
 // Get current rotation
@@ -758,19 +798,21 @@ this.pdfViewer.rotation = 90; // Rotate 90 degrees clockwise
 
 #### `cursor` (getter/setter)
 - **Type**: `string`
-- **Description**: Current cursor mode
+- **Default**: `'select'`
+- **Description**: Current cursor mode: `select`, `hand` or `zoom`. Any other value falls back to `select`.
 
 ```typescript
 // Get current cursor
-const currentCursor = this.pdfViewer.cursor; // Returns 'grab', 'grabbing', etc.
+const currentCursor = this.pdfViewer.cursor; // Returns 'select', 'hand' or 'zoom'
 
 // Set cursor mode
-this.pdfViewer.cursor = 'grab'; // Hand cursor for panning
+this.pdfViewer.cursor = 'hand'; // Hand tool for panning
 ```
 
 #### `scroll` (getter/setter)
 - **Type**: `string`
-- **Description**: Current scroll mode
+- **Default**: `'vertical'`
+- **Description**: Current scroll mode: `vertical`, `horizontal`, `wrapped` or `page`. Any other value falls back to `vertical`.
 
 ```typescript
 // Get current scroll
@@ -782,31 +824,34 @@ this.pdfViewer.scroll = 'vertical'; // Vertical scrolling only
 
 #### `spread` (getter/setter)
 - **Type**: `string`
-- **Description**: Current spread mode
+- **Default**: `'none'`
+- **Description**: Current spread mode: `none`, `odd` or `even`. Any other value falls back to `none`.
 
 ```typescript
 // Get current spread
-const currentSpread = this.pdfViewer.spread; // Returns 'none', 'odd', 'even', etc.
+const currentSpread = this.pdfViewer.spread; // Returns 'none', 'odd' or 'even'
 
 // Set spread mode
-this.pdfViewer.spread = 'odd'; // Show odd pages only
+this.pdfViewer.spread = 'odd'; // Two-page spreads that start on odd pages
 ```
 
 #### `pageMode` (getter/setter)
 - **Type**: `string`
-- **Description**: Current page mode
+- **Default**: `'none'`
+- **Description**: Current page mode, which is the sidebar state: `none`, `thumbs`, `bookmarks` or `attachments`. Any other value falls back to `none`.
 
 ```typescript
 // Get current page mode
-const currentPageMode = this.pdfViewer.pageMode; // Returns 'single', 'book', etc.
+const currentPageMode = this.pdfViewer.pageMode; // Returns 'none', 'thumbs', 'bookmarks' or 'attachments'
 
 // Set page mode
-this.pdfViewer.pageMode = 'book'; // Book-like page layout
+this.pdfViewer.pageMode = 'thumbs'; // Open the thumbnail sidebar
 ```
 
 #### `page` (getter/setter)
 - **Type**: `number`
-- **Description**: Current page number (1-based)
+- **Default**: `undefined` (the getter returns `1` until a page is known)
+- **Description**: Current page number (1-based). There is no `pageChange` output; listen to `onPageChange` to follow navigation.
 
 ```typescript
 // Get current page
@@ -814,19 +859,6 @@ const currentPage = this.pdfViewer.page; // Returns 1, 2, 3, etc.
 
 // Set current page
 this.pdfViewer.page = 5; // Go to page 5
-```
-
-#### `pdfSrc` (getter/setter)
-- **Type**: `string | Blob | Uint8Array | ArrayBuffer`
-- **Description**: Current PDF source
-
-```typescript
-// Get current PDF source
-const currentSrc = this.pdfViewer.pdfSrc; // Returns current PDF source
-
-// Set PDF source
-this.pdfViewer.pdfSrc = 'assets/new-document.pdf'; // Load new PDF
-this.pdfViewer.pdfSrc = new Blob([pdfData], { type: 'application/pdf' }); // Load from Blob
 ```
 
 ### External Window Properties
@@ -843,10 +875,10 @@ externalWindowOptions = 'width=1200,height=800,scrollbars=yes,resizable=yes';
 #### `target`
 - **Type**: `string`
 - **Default**: `'_blank'`
-- **Description**: Target name for external window (controls tab reuse behavior)
+- **Description**: Target name for external window (controls tab reuse behavior). Only used when `externalWindow` is `true`; the value is passed to `window.open` as the window name.
 
 ```typescript
-// Reuse same tab (default)
+// New tab (default)
 target = '_blank';
 
 // Always open new tab
@@ -859,7 +891,9 @@ target = 'my-pdf-viewer';
 **Tab Reuse Behavior:**
 - **Same target name** → Reuses existing tab
 - **Unique target name** → Always opens new tab
-- **`_blank`** → Browser decides (usually reuses)
+- **`_blank`** → Opens a new tab
+
+Whatever the target, the component keeps a reference to the window it opened and reuses it on later `refresh()` calls until that window is closed.
 
 ## Deprecated Properties
 
@@ -867,10 +901,12 @@ target = 'my-pdf-viewer';
 These properties are deprecated and will be removed in future versions. Use the recommended alternatives.
 :::
 
+Each deprecated input is a write-only alias: it forwards its value to the replacement input and logs one console warning per property name.
+
 ### Deprecated Inputs
 
 #### `startDownload` ⚠️
-- **Deprecated**: Use `downloadOnLoad` in `autoActions` instead
+- **Deprecated**: Use `downloadOnLoad` instead
 - **Type**: `boolean`
 - **Migration**: 
   ```typescript
@@ -878,12 +914,11 @@ These properties are deprecated and will be removed in future versions. Use the 
   [startDownload]="true"
   
   // New
-  autoActions = { downloadOnLoad: true };
-  [autoActions]="autoActions"
+  [downloadOnLoad]="true"
   ```
 
 #### `startPrint` ⚠️
-- **Deprecated**: Use `printOnLoad` in `autoActions` instead
+- **Deprecated**: Use `printOnLoad` instead
 - **Type**: `boolean`
 - **Migration**: 
   ```typescript
@@ -891,73 +926,100 @@ These properties are deprecated and will be removed in future versions. Use the 
   [startPrint]="true"
   
   // New
-  autoActions = { printOnLoad: true };
-  [autoActions]="autoActions"
+  [printOnLoad]="true"
   ```
 
-#### `errorHtml` ⚠️
-- **Deprecated**: Use `customErrorTpl` instead
-- **Type**: `string`
+#### `lastPage` ⚠️
+- **Deprecated**: Use `showLastPageOnLoad` instead
+- **Type**: `boolean`
 - **Migration**: 
   ```typescript
   // Old
-  [errorHtml]="'<div>Error</div>'"
+  [lastPage]="true"
   
   // New
-  [errorOverride]="true" [customErrorTpl]="errorTemplate"
+  [showLastPageOnLoad]="true"
   ```
 
-#### `spinnerHtml` ⚠️
-- **Deprecated**: Use `customSpinnerTpl` instead
-- **Type**: `string`
-- **Migration**: 
-  ```typescript
-  // Old
-  [spinnerHtml]="'<div>Loading...</div>'"
-  
-  // New
-  [customSpinnerTpl]="loadingTemplate"
-  ```
+#### `openFile` ⚠️
+- **Deprecated**: Use `showOpenFile` instead
+- **Type**: `boolean`
+
+#### `download` ⚠️
+- **Deprecated**: Use `showDownload` instead
+- **Type**: `boolean`
+
+#### `print` ⚠️
+- **Deprecated**: Use `showPrint` instead
+- **Type**: `boolean`
+
+#### `fullScreen` ⚠️
+- **Deprecated**: Use `showFullScreen` instead
+- **Type**: `boolean`
+
+#### `find` ⚠️
+- **Deprecated**: Use `showFind` instead
+- **Type**: `boolean`
+
+#### `viewBookmark` ⚠️
+- **Deprecated**: Use `showViewBookmark` instead
+- **Type**: `boolean`
+
+The six button aliases above migrate the same way:
+
+```typescript
+// Old
+[openFile]="false" [download]="true" [print]="true" [fullScreen]="false" [find]="true" [viewBookmark]="false"
+
+// New
+[showOpenFile]="false" [showDownload]="true" [showPrint]="true" [showFullScreen]="false" [showFind]="true" [showViewBookmark]="false"
+```
 
 ## Type Definitions
 
 ### Common Types
 
+These types are exported from `ng2-pdfjs-viewer`.
+
 ```typescript
-// Theme types
-type Theme = 'light' | 'dark' | 'auto';
+// Layout types
+type ToolbarDensity = 'default' | 'compact' | 'comfortable';
+type ToolbarPosition = 'top' | 'bottom';
+type SidebarPosition = 'left' | 'right';
 
-// Source types
-type PdfSource = string | Blob | Uint8Array | ArrayBuffer;
+// Where external links inside the PDF open
+type ExternalLinkTarget = 'none' | 'self' | 'blank' | 'parent' | 'top';
 
-// Zoom types
-type ZoomValue = string | number;
+// Annotation editor modes
+type AnnotationEditorMode =
+  | 'disable' | 'none' | 'freetext' | 'highlight'
+  | 'stamp' | 'ink' | 'signature' | 'comment';
 
-// Page fit types
-type PageFit = 'auto' | 'page-width' | 'page-height' | 'page-fit' | 'actual';
+// Form field values keyed by field name
+type FormDataMap = Record<string, string | boolean | null>;
 ```
 
 ### Configuration Interfaces
 
 ```typescript
 interface GroupVisibilityConfig {
-  download?: boolean;
-  print?: boolean;
-  find?: boolean;
-  fullScreen?: boolean;
-  openFile?: boolean;
-  viewBookmark?: boolean;
-  annotations?: boolean;
+  toolbarLeft?: boolean;
+  toolbarMiddle?: boolean;
+  toolbarRight?: boolean;
+  secondaryToolbarToggle?: boolean;
+  sidebar?: boolean;
+  sidebarLeft?: boolean;
+  sidebarRight?: boolean;
 }
 
 interface ControlVisibilityConfig {
-  showToolbarLeft?: boolean;
-  showToolbarMiddle?: boolean;
-  showToolbarRight?: boolean;
-  showSecondaryToolbarToggle?: boolean;
-  showSidebar?: boolean;
-  showSidebarLeft?: boolean;
-  showSidebarRight?: boolean;
+  openFile?: boolean;
+  download?: boolean;
+  print?: boolean;
+  fullScreen?: boolean;
+  find?: boolean;
+  viewBookmark?: boolean;
+  annotations?: boolean;
 }
 
 interface AutoActionConfig {
@@ -968,13 +1030,41 @@ interface AutoActionConfig {
   showLastPageOnLoad?: boolean;
 }
 
+interface ErrorConfig {
+  message?: string;
+  override?: boolean;
+  append?: boolean;
+}
+
+interface ViewerConfig {
+  showSpinner?: boolean;
+  useOnlyCssZoom?: boolean;
+  diagnosticLogs?: boolean;
+  locale?: string;
+  externalLinkTarget?: ExternalLinkTarget;
+  rememberLastView?: boolean;
+}
+
+interface LayoutConfig {
+  toolbarDensity?: ToolbarDensity;
+  sidebarWidth?: string;
+  toolbarPosition?: ToolbarPosition;
+  sidebarPosition?: SidebarPosition;
+  responsiveBreakpoint?: string | number;
+}
+
 interface ThemeConfig {
   theme?: 'light' | 'dark' | 'auto';
   primaryColor?: string;
   backgroundColor?: string;
+  pageBorderColor?: string;
+  pageSpacing?: { margin?: string; spreadMargin?: string; border?: string };
+  toolbarColor?: string;
   textColor?: string;
   borderRadius?: string;
   customCSS?: string;
+  cspNonce?: string;
+  iframeTitle?: string;
 }
 ```
 
@@ -983,14 +1073,21 @@ interface ThemeConfig {
 ### Complete Configuration Example
 
 ```typescript
+import {
+  AutoActionConfig,
+  ControlVisibilityConfig,
+  GroupVisibilityConfig,
+  ThemeConfig
+} from 'ng2-pdfjs-viewer';
+
 export class PdfViewerComponent {
   // Basic configuration
   pdfSrc = 'assets/sample.pdf';
   showSpinner = true;
-  theme = 'dark';
+  theme: 'light' | 'dark' | 'auto' = 'dark';
 
   // Convenience configuration
-  groupVisibility = {
+  controlVisibility: ControlVisibilityConfig = {
     download: true,
     print: true,
     find: true,
@@ -1000,20 +1097,20 @@ export class PdfViewerComponent {
     annotations: false
   };
 
-  controlVisibility = {
-    showToolbarLeft: true,
-    showToolbarMiddle: true,
-    showToolbarRight: true,
-    showSidebar: true
+  groupVisibility: GroupVisibilityConfig = {
+    toolbarLeft: true,
+    toolbarMiddle: true,
+    toolbarRight: true,
+    sidebar: true
   };
 
-  autoActions = {
+  autoActions: AutoActionConfig = {
     downloadOnLoad: false,
     printOnLoad: false
   };
 
   // Advanced theming
-  themeConfig = {
+  themeConfig: ThemeConfig = {
     theme: 'dark',
     primaryColor: '#3f51b5',
     backgroundColor: '#1e1e1e',
@@ -1072,6 +1169,7 @@ urlValidation = false;
 
 ```html
 <ng2-pdfjs-viewer 
+  #pdfViewer
   pdfSrc="document.pdf"
   [customSecurityTpl]="securityTemplate">
 </ng2-pdfjs-viewer>
@@ -1086,10 +1184,11 @@ urlValidation = false;
 ```
 
 ### `securityWarning` (Read-only)
-- **Type**: `SecurityWarning | null`
-- **Description**: Current security warning data (read-only property)
+- **Type**: `{ message: string; originalUrl: string; currentUrl: string } | null`
+- **Description**: Current security warning data (read-only property). This is a public property of the component, not an `@Input()`. It is `null` until the viewer reports a URL-validation warning and again after `dismissSecurityWarning()`.
 
 ```typescript
+// Shape of the value (declared inline on the component, not exported as a named type)
 interface SecurityWarning {
   message: string;        // Warning message
   originalUrl: string;    // Original file URL
@@ -1099,10 +1198,10 @@ interface SecurityWarning {
 
 ### iframe Security (Built-in)
 
-The iframe includes built-in security with static sandbox attributes for enhanced protection:
+The iframe always carries a static set of sandbox attributes:
 
 ```html
-<!-- Built-in security (always enabled) -->
+<!-- Built-in sandbox (always enabled) -->
 <ng2-pdfjs-viewer 
   pdfSrc="document.pdf">
 </ng2-pdfjs-viewer>
@@ -1113,32 +1212,26 @@ The iframe includes built-in security with static sandbox attributes for enhance
 - `allow-scripts` - Required for PDF.js JavaScript execution
 - `allow-same-origin` - Required for loading PDF files and assets
 - `allow-modals` - Required for PDF.js dialogs (print, download)
+- `allow-downloads` - Allows downloads started from the viewer
+- `allow-popups` and `allow-popups-to-escape-sandbox` - Let external PDF links open in a new, unsandboxed tab
 
-**Security Benefits:**
-- **XSS Prevention** - Prevents malicious scripts from affecting parent page
-- **CSP Compliance** - Meets Content Security Policy requirements
-- **Data Protection** - Limits iframe access to parent window context
-- **Enterprise Ready** - Suitable for corporate security environments
+**What the sandbox does and does not do:**
+- It limits how links and navigation inside the viewer can affect the host page.
+- It is not a containment boundary. The viewer is same-origin and needs `allow-scripts` plus `allow-same-origin`, so same-origin content can still reach the parent document. Protection against hostile documents comes from PDF.js's own parsing and rendering isolation.
 
-> **Note**: Sandbox attributes are fixed for security and Angular compliance. They cannot be customized dynamically.
+> **Note**: The base attributes are fixed. To add `allow-top-navigation`, `allow-top-navigation-by-user-activation` or `allow-presentation`, use [`iframeSandbox`](#iframesandbox).
 
 ### `iframeBorder`
 - **Type**: `string | number`
 - **Default**: `"0"`
-- **Description**: iframe border style for visual customization
+- **Description**: Turns the iframe border on or off. With `"0"`, `0` or an empty value the iframe has no border. Any other value adds a fixed `1px solid #ccc` border; the value itself is not applied as CSS. For a different border style, use your own CSS on the host element.
 
 ```typescript
 // Default (no border)
 iframeBorder = "0";
 
-// Custom border style
-iframeBorder = "2px solid #ccc";
-
-// Numeric border (pixels)
+// Border on (1px solid #ccc)
 iframeBorder = 1;
-
-// No border (explicit)
-iframeBorder = "none";
 ```
 
 ```html
@@ -1147,13 +1240,7 @@ iframeBorder = "none";
   pdfSrc="document.pdf">
 </ng2-pdfjs-viewer>
 
-<!-- Custom border -->
-<ng2-pdfjs-viewer 
-  pdfSrc="document.pdf"
-  iframeBorder="2px solid #ccc">
-</ng2-pdfjs-viewer>
-
-<!-- Numeric border -->
+<!-- Border on -->
 <ng2-pdfjs-viewer 
   pdfSrc="document.pdf"
   [iframeBorder]="1">
@@ -1162,18 +1249,14 @@ iframeBorder = "none";
 
 **Border Values:**
 - `"0"` or `0` - No border (default)
-- `"none"` - No border (explicit)
-- `"1px solid #000"` - 1px solid black border
-- `"2px dashed #ccc"` - 2px dashed gray border
-- `"3px solid #007acc"` - 3px solid blue border
-- Any valid CSS border value
+- Any other value, including `"none"` - `1px solid #ccc` border
 
 ## Annotation Editing & eSign
 
 #### `annotationEditor`
-- **Type**: `AnnotationEditorMode` (`'none' | 'freetext' | 'ink' | 'highlight' | 'stamp' | 'signature' | 'comment'`)
+- **Type**: `AnnotationEditorMode` (`'disable' | 'none' | 'freetext' | 'highlight' | 'stamp' | 'ink' | 'signature' | 'comment'`)
 - **Default**: `'none'`
-- **Description**: Active annotation editor mode. Supports two-way binding — user toolbar clicks update it back
+- **Description**: Active annotation editor mode. Supports two-way binding: user toolbar clicks update it back. `'none'` shows the editor buttons with no active tool; `'disable'` tears the editing UI down entirely
 
 ```html
 <ng2-pdfjs-viewer pdfSrc="assets/sample.pdf" [(annotationEditor)]="mode">
@@ -1182,7 +1265,7 @@ iframeBorder = "none";
 
 #### `highlightEditorColors`
 - **Type**: `string`
-- **Default**: PDF.js defaults
+- **Default**: `undefined` (PDF.js defaults)
 - **Description**: Highlight color presets, e.g. `'yellow=#FFFF98,green=#53FFBC'`. Applied before the document opens
 
 #### `enableSignatureEditor`
@@ -1220,7 +1303,7 @@ iframeBorder = "none";
 ## AI Assistant
 
 #### `aiAssistantConfig`
-- **Type**: `PdfAiPanelConfig | null` (`{ endpoint, apiKey?, model?, headers?, maxContextChars?, temperature?, title?, placeholder? }`)
+- **Type**: `PdfAiPanelConfig | null` (`{ endpoint, apiKey?, model?, headers?, maxContextChars?, temperature?, stream?, title?, placeholder? }`)
 - **Default**: `undefined` (no panel, no network activity)
 - **Description**: Enables the built-in chat-with-the-document panel against **your** OpenAI-compatible endpoint (OpenAI, Azure, Ollama, vLLM…). Answers cite pages as `[p.3]`; citations click through to the page. The library never calls any AI service on its own
 
@@ -1229,12 +1312,7 @@ iframeBorder = "none";
 #### `customToolbarTpl`
 - **Type**: `TemplateRef<any>`
 - **Default**: `undefined`
-- **Description**: Host-side replacement toolbar rendered above the viewer. Template context: `let-viewer` (the component instance — full API access). Pair with `[showToolbar]="false"`
-
-#### `showToolbar`
-- **Type**: `boolean`
-- **Default**: `true`
-- **Description**: Show/hide the entire built-in viewer toolbar
+- **Description**: Host-side replacement toolbar rendered above the viewer. Template context: `let-viewer` (the component instance, with full API access). Pair with `[showToolbar]="false"` (see [`showToolbar`](#showtoolbar))
 
 #### `customSidebarTpl`
 - **Type**: `TemplateRef<any>`
@@ -1242,7 +1320,7 @@ iframeBorder = "none";
 - **Description**: Host-side sidebar rendered beside the viewer (left). Same `let-viewer` context. Pair with `[groupVisibility]="{ sidebar: false }"`
 
 #### `pageOverlayTpl`
-- **Type**: `TemplateRef<any>`
+- **Type**: `TemplateRef<any> | undefined`
 - **Default**: `undefined`
 - **Description**: Angular template projected onto every rendered page (watermark badges, stamps, review UI). Context: `let-page` (1-based page number). The overlay wrapper is `pointer-events: none` — re-enable on your own elements for interactive overlays
 
@@ -1251,12 +1329,12 @@ iframeBorder = "none";
 #### `httpHeaders`
 - **Type**: `Record<string, string>`
 - **Default**: `undefined`
-- **Description**: Headers (e.g. `Authorization`) for loading the document. The component fetches the PDF itself and feeds the viewer a blob
+- **Description**: Headers (e.g. `Authorization`) for loading the document. The component fetches the PDF itself and feeds the viewer a blob. Applies when `pdfSrc` is a string URL
 
 #### `withCredentials`
 - **Type**: `boolean`
 - **Default**: `false`
-- **Description**: Send cookies/credentials with the document request
+- **Description**: Send cookies/credentials with the document request. Like `httpHeaders`, it makes the component fetch a string `pdfSrc` itself
 
 #### `rememberLastView`
 - **Type**: `boolean`
@@ -1264,7 +1342,7 @@ iframeBorder = "none";
 - **Description**: Restore the previous reading position (page/zoom/sidebar) when the same document reloads. Set `false` to always start at page 1
 
 #### `externalLinkTarget`
-- **Type**: `'blank' | 'self' | 'parent' | 'top' | 'none'`
+- **Type**: `ExternalLinkTarget` (`'none' | 'self' | 'blank' | 'parent' | 'top'`)
 - **Default**: `'blank'`
 - **Description**: Where external links inside the PDF open. `'blank'` is the only target that works without granting the document navigation rights over the host page
 
@@ -1277,7 +1355,7 @@ iframeBorder = "none";
 
 #### `contentProtection`
 - **Type**: `ContentProtectionConfig` (`{ blockPrint?, blockDownload?, disableTextSelection?, watermark? }`)
-- **Default**: `undefined`
+- **Default**: `{}`
 - **Description**: Client-side content deterrence bundle (**not DRM** — the PDF remains retrievable by a determined user)
 
 #### `pageColors`

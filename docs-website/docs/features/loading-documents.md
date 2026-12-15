@@ -4,7 +4,7 @@ Everything about getting a PDF into the viewer: the source formats `pdfSrc` acce
 
 ## Document Sources
 
-The `pdfSrc` input accepts three source types: a URL string, a `Blob`, or a `Uint8Array`.
+The `pdfSrc` input accepts four source types: a URL string, a `Blob`, a `Uint8Array`, or (since 26.7.0) an `ArrayBuffer`.
 
 ### URL
 
@@ -14,11 +14,13 @@ The simplest case — point the viewer at a file the browser can reach:
 <ng2-pdfjs-viewer pdfSrc="assets/sample.pdf"></ng2-pdfjs-viewer>
 ```
 
-Absolute URLs work too (subject to CORS, like any cross-origin fetch):
+An absolute URL works when it is on your app's own origin:
 
 ```html
-<ng2-pdfjs-viewer pdfSrc="https://example.com/reports/q3.pdf"></ng2-pdfjs-viewer>
+<ng2-pdfjs-viewer pdfSrc="https://app.example.com/reports/q3.pdf"></ng2-pdfjs-viewer>
 ```
+
+A URL string on **another origin** does not load, whatever CORS headers that server sends. The bundled PDF.js viewer refuses a file whose origin differs from its own before it makes any request, and the console shows `file origin does not match viewer's`. That covers another host, another port, a storage bucket and a CDN. For those files, either fetch the bytes in your app and pass a `Blob`, `Uint8Array` or `ArrayBuffer`, or set `httpHeaders` so the component does the fetch (see [Authenticated Loading](#authenticated-loading)).
 
 ### Blob
 
@@ -106,8 +108,43 @@ export class MyComponent {
 - **`[withCredentials]`** — send cookies/credentials with that fetch (default `false`).
 - **`(onProgress)`** — `{ loaded, total }` download progress, emitted only for this component-side fetch path.
 
+Either input on its own switches the component to this path: with `httpHeaders` or `withCredentials` set, it calls `fetch()` from your page, reads the whole response, and only then hands the viewer a blob. Nothing is drawn until the download has finished.
+
+Because that request comes from your page, a URL on another origin needs CORS headers from its server:
+
+- `Access-Control-Allow-Origin` naming your app's origin.
+- `Access-Control-Allow-Headers` listing any header you add that makes the browser send a preflight request. `Authorization` does.
+- With `[withCredentials]="true"`, the origin has to be named exactly (`*` is not accepted) and the server also has to send `Access-Control-Allow-Credentials: true`. Without `withCredentials`, the fetch sends cookies to your own origin only.
+
+When the fetch fails, `(onDocumentError)` fires with `name: 'FetchError'`.
+
 :::info S3 and signed URLs
-If your storage supports **pre-signed URLs** (S3, Azure Blob SAS, GCS), you don't need `httpHeaders` at all — the credentials live in the URL itself. Just pass the signed URL as `pdfSrc` and let the viewer load it directly. This also keeps PDF.js's streaming/range-request loading, which the header-based fetch path gives up (see [Large Documents](#large-documents) below).
+A **pre-signed URL** (S3, Azure Blob SAS, GCS) carries its credentials in the query string, so it needs no headers. It is still a URL on another origin, and passed straight to `pdfSrc` it fails with `file origin does not match viewer's`. Fetch it in your app and bind the bytes:
+
+```typescript
+import { Component, signal } from '@angular/core';
+import { PdfJsViewerModule } from 'ng2-pdfjs-viewer';
+
+@Component({
+  selector: 'app-statement',
+  imports: [PdfJsViewerModule],
+  template: `
+    @if (src(); as s) {
+      <ng2-pdfjs-viewer [pdfSrc]="s"></ng2-pdfjs-viewer>
+    }
+  `,
+})
+export class StatementComponent {
+  readonly src = signal<Blob | null>(null);
+
+  async open(signedUrl: string) {
+    const response = await fetch(signedUrl);
+    this.src.set(await response.blob());
+  }
+}
+```
+
+The bucket's CORS configuration has to allow `GET` from your app's origin. This downloads the whole file before display. To keep PDF.js's streaming and range requests, the file has to come from a URL on your own origin (see [Large Documents](#large-documents) below).
 :::
 
 ## Password-Protected PDFs
@@ -176,7 +213,7 @@ PDF.js can stream documents with HTTP range requests, so the first pages render 
 1. **Linearize the PDF** ("fast web view") when producing it, e.g. `qpdf --linearize input.pdf output.pdf`.
 2. **Serve with range support** — the server must send `Accept-Ranges: bytes` and honor `Range` requests (standard on Nginx/IIS/S3/CDNs; check that proxies don't strip it).
 
-Pages render lazily as the user scrolls, so memory stays bounded even for thousand-page documents. Note that the `httpHeaders`/`withCredentials` path downloads the full document before display (headers can't be attached to the viewer's streaming fetch) — prefer time-limited signed URLs for very large protected documents. See the "Large Documents & Fast Web View" section of the [README](https://github.com/intbot/ng2-pdfjs-viewer/blob/master/README.md) for the full recipe.
+Pages render lazily as the user scrolls, so memory stays bounded even for thousand-page documents. Note that the `httpHeaders`/`withCredentials` path downloads the full document before display (headers can't be attached to the viewer's streaming fetch), and so does fetching the bytes yourself. For very large protected documents, serve the file from a route on your own origin that the browser's session cookie authorises: the viewer sends same-origin cookies with its own request and can stream that URL. See the "Large Documents & Fast Web View" section of the [README](https://github.com/intbot/ng2-pdfjs-viewer/blob/master/README.md) for the full recipe.
 
 ## Related
 

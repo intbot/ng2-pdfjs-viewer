@@ -1,249 +1,133 @@
-# Migration Guide Overview
+---
+title: Upgrading ng2-pdfjs-viewer from 20.x or older
+description: "Upgrade ng2-pdfjs-viewer from 20.x or older to 26.x: the PDF.js 2.2 to 6.5 engine jump, renamed inputs, the assets folder to re-copy, and which Angular versions each release supports."
+sidebar_label: Upgrading from 20.x
+keywords: [ng2-pdfjs-viewer upgrade, ng2-pdfjs-viewer migration, ng2-pdfjs-viewer 26, upgrade pdf.js angular, ng2-pdfjs-viewer breaking changes, angular pdf viewer upgrade]
+---
 
-Welcome to the migration guide for upgrading from ng2-pdfjs-viewer v20.x to v25.x. This guide will help you smoothly transition to the new architecture.
+# Upgrading from 20.x or older
 
-## Why Migrate to v25.x?
+Every release up to 20.0.1 bundles PDF.js 2.2.171, a 2019 build. 25.0.0 (September 2025) replaced
+it with 5.3.93 and rewrote how the component talks to the viewer, and 26.x moved to PDF.js 6.
+The current release, 26.7.0, bundles 6.5.438. So an upgrade from 20.x is an engine change of
+seven years in one step. Most templates survive it with a handful of renames; the work is in the
+assets folder and in checking behaviour that the old engine did differently.
 
-Version 25.x represents a **complete rewrite** with significant improvements:
+Coming from a different package? See [from ng2-pdf-viewer](./from-ng2-pdf-viewer) or
+[from a fork](./from-forks).
 
-### 🚀 Major Improvements
+## Check your Angular version first
 
-- **Modern Architecture**: Event-driven design with universal action dispatcher
-- **Better Performance**: No timeouts, polling, or defensive programming
-- **Enhanced Security**: Template-based UI instead of HTML strings
-- **Improved DX**: Better TypeScript support and cleaner API
-- **Mobile-First**: Responsive design optimized for all devices
-- **Production-Ready**: Comprehensive error handling and testing
+26.7.0 needs Angular 16 or newer. Releases 25.0.6 through 26.6.1 declared `>=10` in their peer
+range, but the build they ship does not link on Angular 13 and older and cannot bind inputs on 14
+and 15, which is why 26.7.0 states `>=16` outright.
 
-### 📊 Before vs After
+| Your Angular | What to install |
+|---|---|
+| 16 to 22 | `ng2-pdfjs-viewer@latest` |
+| 15 | `ng2-pdfjs-viewer@15.0.0`, or upgrade Angular first |
+| 14 | `ng2-pdfjs-viewer@14.0.0`, or upgrade Angular first |
+| 13 | `ng2-pdfjs-viewer@13.2.2`, or upgrade Angular first |
 
-| Aspect | v20.x | v25.x |
-|--------|-------|-------|
-| **Architecture** | Mixed event/polling | Pure event-driven |
-| **Customization** | HTML strings | Angular templates |
-| **Error Handling** | Basic | Comprehensive |
-| **TypeScript** | Partial | Strict mode |
-| **Mobile Support** | Limited | Mobile-first |
-| **Performance** | Good | Excellent |
+The three older releases in that table still carry PDF.js 2.2.171. They keep an old app building,
+nothing more: new fixes go into the current release.
 
-## Migration Strategy
-
-### 1. Assessment Phase
-- Review your current implementation
-- Identify breaking changes that affect you
-- Plan the migration timeline
-
-### 2. Preparation Phase
-- Update to Angular 22 (recommended)
-- Backup your current implementation
-- Review new features you want to adopt
-
-### 3. Migration Phase
-- Update package version
-- Apply breaking changes fixes
-- Test thoroughly
-
-### 4. Enhancement Phase
-- Adopt new features
-- Optimize performance
-- Improve user experience
-
-## Breaking Changes Summary
-
-:::warning
-v25.x introduces several breaking changes. Review each section carefully.
-:::
-
-### 1. Template-Based UI
-**Old (v20.x):**
-```typescript
-// HTML strings (deprecated)
-this.pdfViewer.setErrorHtml('<div>Error occurred</div>');
-this.pdfViewer.setSpinnerHtml('<div>Loading...</div>');
-```
-
-**New (v25.x):**
-```html
-<!-- Angular templates -->
-<ng-template #errorTemplate>
-  <div>Error occurred</div>
-</ng-template>
-
-<ng2-pdfjs-viewer [errorOverride]="true" [customErrorTpl]="errorTemplate">
-</ng2-pdfjs-viewer>
-```
-
-### 2. Property Renames
-| Old Property | New Property | Notes |
-|-------------|--------------|-------|
-| `[startDownload]` | `[downloadOnLoad]` | Clearer naming |
-| `[startPrint]` | `[printOnLoad]` | Clearer naming |
-| `[errorHtml]` | `[customErrorTpl]` | Template-based |
-| `[spinnerHtml]` | `[customSpinnerTpl]` | Template-based |
-
-### 3. Event System Updates
-**Old (v20.x):**
-```typescript
-// Limited events
-(onDocumentLoad)="onLoad()"
-(onDocumentError)="onError($event)"
-```
-
-**New (v25.x):**
-```typescript
-// 24+ comprehensive events
-(onDocumentLoad)="onLoad()"
-(onDocumentError)="onError($event)"
-(onPageChange)="onPageChange($event)"
-(onProgress)="onProgress($event)"
-// ... and many more
-```
-
-### 4. Configuration Objects
-**Old (v20.x):**
-```typescript
-// Individual properties
-[showToolbar]="true"
-[showSidebar]="true"
-[showDownload]="true"
-[showPrint]="true"
-```
-
-**New (v25.x):**
-```typescript
-// Grouped configuration objects
-[groupVisibility]="groupVisibilityConfig"
-[controlVisibility]="controlVisibilityConfig"
-
-// Where:
-groupVisibilityConfig = {
-  download: true,
-  print: true,
-  find: true,
-  fullScreen: true
-};
-```
-
-## Migration Timeline
-
-### Immediate (Required)
-1. **Update package version**
-2. **Fix breaking changes**
-3. **Update deprecated properties**
-4. **Test basic functionality**
-
-### Short-term (Recommended)
-1. **Migrate to templates**
-2. **Adopt configuration objects**
-3. **Implement new events**
-4. **Update error handling**
-
-### Long-term (Optional)
-1. **Adopt new theming system**
-2. **Implement mobile optimizations**
-3. **Enhance user experience**
-4. **Performance optimizations**
-
-## Migration Tools
-
-### Automated Migration (Coming Soon)
-We're working on an automated migration tool to help with common changes:
+## The upgrade
 
 ```bash
-# Future release
-npx ng2-pdfjs-viewer-migrate
+npm install ng2-pdfjs-viewer@latest
 ```
 
-### Manual Migration Checklist
-- [ ] Update package version
-- [ ] Replace deprecated properties
-- [ ] Convert HTML strings to templates
-- [ ] Update event handlers
-- [ ] Test all functionality
-- [ ] Update documentation
+Then replace the viewer assets. The `pdfjs` folder your app serves has to come from the same
+package version as the component, so delete the old copy before you build:
 
-## Testing Strategy
-
-### 1. Unit Tests
-Update your unit tests to work with the new API:
-
-```typescript
-// Old test approach
-it('should set error HTML', () => {
-  component.pdfViewer.setErrorHtml('<div>Error</div>');
-  // ... test assertions
-});
-
-// New test approach
-it('should use error template', () => {
-  component.errorTemplate = mockTemplate;
-  // ... test assertions
-});
+```bash
+ng add ng2-pdfjs-viewer
 ```
 
-### 2. Integration Tests
-Test the complete PDF viewing workflow:
+`ng add` writes the assets entry into `angular.json` for you. If you copy the folder by hand or
+with a script, point it at `node_modules/ng2-pdfjs-viewer/pdfjs` and make sure the old files are
+gone from your deploy target, because a browser or CDN that still serves the 2.2 viewer files to
+the new component gives you a blank frame. [Troubleshooting](../guides/troubleshooting) covers
+that case.
 
-```typescript
-it('should load PDF and handle events', async () => {
-  const loadSpy = jasmine.createSpy('onDocumentLoad');
-  component.onDocumentLoad = loadSpy;
-  
-  component.pdfSrc = 'test.pdf';
-  await fixture.detectChanges();
-  
-  expect(loadSpy).toHaveBeenCalled();
-});
+PDF.js 5 and 6 ship as ES modules. Your server has to send `.mjs` files as `text/javascript` and
+`.wasm` files as `application/wasm`. The Angular dev server does. Older IIS and nginx
+configurations don't until you add the types.
+
+## Input names
+
+Nine old names still work. They are deprecated aliases that forward to the new input, so nothing
+breaks today, but rename them when you touch the template:
+
+| Old | New |
+|---|---|
+| `[openFile]` | `[showOpenFile]` |
+| `[download]` | `[showDownload]` |
+| `[print]` | `[showPrint]` |
+| `[find]` | `[showFind]` |
+| `[fullScreen]` | `[showFullScreen]` |
+| `[viewBookmark]` | `[showViewBookmark]` |
+| `[startDownload]` | `[downloadOnLoad]` |
+| `[startPrint]` | `[printOnLoad]` |
+| `[lastPage]` | `[showLastPageOnLoad]` |
+
+Four names changed case in 25.0.0 and have no alias. The old spelling is ignored without an
+error, so search your templates for them:
+
+| Old | New |
+|---|---|
+| `nameddest` | `namedDest` |
+| `pagemode` | `pageMode` |
+| `rotatecw` | `rotateCW` |
+| `rotateccw` | `rotateCCW` |
+
+Custom loading and error markup moved from strings to templates. Pass an `ng-template` to
+`[customSpinnerTpl]` or `[customErrorTpl]`:
+
+```html
+<ng-template #loading>
+  <div class="my-spinner">Loading the document</div>
+</ng-template>
+
+<ng2-pdfjs-viewer pdfSrc="assets/sample.pdf" [customSpinnerTpl]="loading"></ng2-pdfjs-viewer>
 ```
 
-### 3. E2E Tests
-Ensure the viewer works correctly in real browsers:
+`PdfJsViewerModule.forRoot()` still compiles but is deprecated. It registers no providers, so
+import `PdfJsViewerModule` on its own.
 
-```typescript
-it('should display PDF correctly', () => {
-  cy.visit('/pdf-viewer');
-  cy.get('ng2-pdfjs-viewer').should('be.visible');
-  cy.get('.pdf-page').should('exist');
-});
-```
+## Behaviour to test after the swap
 
-## Support During Migration
+- **Relative `pdfSrc`.** Since 26.7.0 a relative string such as `assets/sample.pdf` resolves
+  against your app's base URL. Before that it was resolved against the viewer folder. If you
+  worked around the old behaviour with `../../` prefixes, remove them.
+- **The iframe carries a `sandbox` attribute.** The 20.x frame had none. The default token list
+  allows what the stock viewer needs. If your documents or your own code depend on something it
+  leaves out, [iframe security](../features/iframe-security) lists the tokens and the
+  `iframeSandbox` input that extends them.
+- **The sample PDF is gone.** The package no longer ships `compressed.tracemonkey-pldi-09.pdf`.
+  If your app or tests loaded it from `assets/pdfjs/web/`, bundle your own file.
+- **Methods return Promises.** Calls such as `goToPage()` resolve when the viewer has acted on
+  them. Code that fired a method and read state on the next line should `await` it.
+- **Browser floor.** The PDF.js 6 engine needs a current browser: Safari and iOS 17 or newer on
+  Apple devices. The [README](https://github.com/intbot/ng2-pdfjs-viewer#readme) has the tested
+  range. The old engine ran on much older browsers, and that reach does not carry over.
+- **Content Security Policy.** If you run a strict CSP, re-check it against
+  [security](../features/security). The directives the 2.2 viewer needed are not the ones the
+  6.5 viewer needs.
 
-### Resources
-- 🚀 [**Getting Started**](../getting-started) - Set up v25.x quickly
-- 📚 [**Examples**](../examples/basic-usage) - Practical code examples
-- 🎯 [**Live Demo**](https://demo.angularpdf.com/) - See v25.x in action
+## What you get for the work
 
-### Community Support
-- 💬 [**GitHub Discussions**](https://github.com/intbot/ng2-pdfjs-viewer/discussions) - Ask questions
-- 📧 [**Email**](mailto:codehippie1@gmail.com?subject=ng2-pdfjs-viewer) - Ask the maintainer directly
-- 🐛 [**GitHub Issues**](https://github.com/intbot/ng2-pdfjs-viewer/issues) - Report migration issues
-- 📖 [**Documentation**](../intro) - Complete documentation
+The reason to upgrade is the engine: seven years of Mozilla's rendering and security fixes. On
+top of that, 25.x and 26.x added the annotation editor, form data binding, programmatic search,
+page organisation, theming inputs, a signals entry point and around 30 more outputs. The
+[features overview](../features/overview) lists them, and the
+[changelog](../changelog) has the release-by-release detail.
 
-### Professional Support
-Need help with your migration? Consider:
-- Code review services
-- Migration consulting
-- Training sessions
-- Custom implementation
+## If something breaks
 
-## Next Steps
-
-Ready to start your migration?
-
-1. 🚀 [**Getting Started**](../getting-started) - Set up v25.x
-2. 📚 [**Examples**](../examples/basic-usage) - Learn new patterns
-3. 📖 [**API Reference**](../api/component-inputs) - Complete API documentation
-4. 🎨 [**Theming Guide**](../features/theming) - Customize appearance
-
-## Migration Success Stories
-
-:::tip Success Story
-*"The migration to v25.x took us 2 days and improved our app's performance significantly. The new event system is much more reliable."* - Enterprise Customer
-:::
-
-:::tip Success Story
-*"Template-based error handling is a game-changer. Our custom error pages look and feel native to our app."* - SaaS Platform
-:::
-
-Start your migration journey today and unlock the full potential of ng2-pdfjs-viewer v25.x!
+Open an [issue](https://github.com/intbot/ng2-pdfjs-viewer/issues) with your Angular version, the
+version you came from and the browser console output, or ask in
+[Discussions](https://github.com/intbot/ng2-pdfjs-viewer/discussions). You can also
+[email me](mailto:codehippie1@gmail.com?subject=ng2-pdfjs-viewer). I read every
+message.

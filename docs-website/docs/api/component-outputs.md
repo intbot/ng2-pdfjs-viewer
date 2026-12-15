@@ -2,6 +2,8 @@
 
 Complete reference for all ng2-pdfjs-viewer component output events.
 
+As of 26.7.0 the component declares 35 `@Output()` events. The payload types named below are exported from `ng2-pdfjs-viewer`.
+
 ## Document Events
 
 ### `onDocumentLoad`
@@ -23,13 +25,13 @@ onDocumentLoad() {
 
 ### `onDocumentError`
 - **Type**: `EventEmitter<DocumentError>`
-- **Description**: Fired when the PDF document fails to load
+- **Description**: Fired when the PDF document fails to load. `name` is `UnsupportedBrowser` or `ViewerLoadError` when PDF.js itself could not start, `FetchError` when the component's own download (`httpHeaders`/`withCredentials`) failed, and otherwise the error name PDF.js reports (`DocumentError` when it gives none)
 
 ```typescript
 interface DocumentError {
   message: string;
-  name: string;
-  stack?: string;
+  source?: any;
+  name?: string;
 }
 
 onDocumentError(error: DocumentError) {
@@ -74,7 +76,7 @@ onAfterPrint() {
 ## Page Events
 
 ### `onPageChange`
-- **Type**: `EventEmitter<number>`
+- **Type**: `EventEmitter<ChangedPage>` (`ChangedPage` is `number`)
 - **Description**: Fired when the current page changes
 
 ```typescript
@@ -86,12 +88,11 @@ onPageChange(pageNumber: number) {
 
 ### `onPagesInit`
 - **Type**: `EventEmitter<PagesInfo>`
-- **Description**: Fired when pages are initialized
+- **Description**: Fired when pages are initialized, with the document's page count
 
 ```typescript
 interface PagesInfo {
   pagesCount: number;
-  source: any;
 }
 
 onPagesInit(event: PagesInfo) {
@@ -107,7 +108,8 @@ onPagesInit(event: PagesInfo) {
 ```typescript
 interface PageRenderInfo {
   pageNumber: number;
-  source: any;
+  source?: string;
+  timestamp?: number; // Epoch milliseconds (Date.now())
 }
 
 onPageRendered(event: PageRenderInfo) {
@@ -118,7 +120,7 @@ onPageRendered(event: PageRenderInfo) {
 ## View Events
 
 ### `onScaleChange`
-- **Type**: `EventEmitter<number>`
+- **Type**: `EventEmitter<ChangedScale>` (`ChangedScale` is `number`)
 - **Description**: Fired when scale/zoom changes
 
 ```typescript
@@ -151,7 +153,7 @@ onRotationChange(event: ChangedRotation) {
 ```typescript
 interface PresentationMode {
   active: boolean;
-  switchInProgress: boolean;
+  switchInProgress?: boolean;
 }
 
 onPresentationModeChanged(event: PresentationMode) {
@@ -169,10 +171,11 @@ onPresentationModeChanged(event: PresentationMode) {
 ```typescript
 interface FindOperation {
   query: string;
+  phraseSearch: boolean;
   caseSensitive: boolean;
-  entireWord: boolean;
-  highlightAll: boolean;
-  findPrevious: boolean;
+  entireWord?: boolean;
+  highlightAll?: boolean;
+  findPrevious?: boolean;
 }
 
 onFind(event: FindOperation) {
@@ -187,13 +190,12 @@ onFind(event: FindOperation) {
 
 ```typescript
 interface FindMatchesCount {
-  matchesCount: number;
   current: number;
-  query: string;
+  total: number;
 }
 
 onUpdateFindMatchesCount(event: FindMatchesCount) {
-  console.log(`Found ${event.matchesCount} matches for "${event.query}"`);
+  console.log(`Match ${event.current} of ${event.total}`);
   this.searchResults = event;
 }
 ```
@@ -202,11 +204,11 @@ onUpdateFindMatchesCount(event: FindMatchesCount) {
 
 ### `onOpenFile`
 - **Type**: `EventEmitter<void>`
-- **Description**: Fired when open file button is clicked
+- **Description**: Fired when the user picks a file through the viewer's open file button
 
 ```typescript
 onOpenFile() {
-  console.log('Open file button clicked');
+  console.log('File picked with the open file button');
   // Handle file opening logic
 }
 ```
@@ -218,7 +220,8 @@ onOpenFile() {
 ```typescript
 interface AnnotationLayerRenderEvent {
   pageNumber: number;
-  source: any;
+  error?: Error;
+  timestamp: number; // Epoch milliseconds (Date.now())
 }
 
 onAnnotationLayerRendered(event: AnnotationLayerRenderEvent) {
@@ -228,22 +231,26 @@ onAnnotationLayerRendered(event: AnnotationLayerRenderEvent) {
 
 ### `onBookmarkClick`
 - **Type**: `EventEmitter<BookmarkClick>`
-- **Description**: Fired when a bookmark is clicked
+- **Description**: Fired when a bookmark (outline item) is clicked. `pageNumber` is declared on the type but is not filled in by the current viewer integration; use `title` and `dest`
 
 ```typescript
 interface BookmarkClick {
-  dest: any;
-  pageNumber: number;
+  title: string;
+  dest: string | null;
+  action?: string;
+  url?: string;
+  pageNumber?: number;
+  isCurrentItem: boolean;
 }
 
 onBookmarkClick(event: BookmarkClick) {
-  console.log(`Bookmark clicked, going to page ${event.pageNumber}`);
+  console.log(`Bookmark clicked: ${event.title}`);
 }
 ```
 
 ### `onIdle`
 - **Type**: `EventEmitter<void>`
-- **Description**: Fired when viewer becomes idle
+- **Description**: Fired when viewer becomes idle: 30 seconds without mouse, keyboard, scroll or touch activity inside the viewer. Idle tracking is only switched on when a handler is bound to `(onIdle)` at the time the viewer loads
 
 ```typescript
 onIdle() {
@@ -266,8 +273,13 @@ interface DocumentMetadata {
   keywords?: string;
   creator?: string;
   producer?: string;
-  creationDate?: Date;
-  modificationDate?: Date;
+  creationDate?: string;
+  modificationDate?: string;
+  pdfFormatVersion?: string;
+  isLinearized?: boolean;
+  isAcroFormPresent?: boolean;
+  isXFAPresent?: boolean;
+  isCollectionPresent?: boolean;
 }
 
 onMetadataLoaded(event: DocumentMetadata) {
@@ -279,17 +291,17 @@ onMetadataLoaded(event: DocumentMetadata) {
 
 ### `onOutlineLoaded`
 - **Type**: `EventEmitter<DocumentOutline>`
-- **Description**: Fired when document outline/bookmarks are loaded
+- **Description**: Fired when document outline/bookmarks are loaded. Read `hasOutline`; the viewer currently sends `items` as an empty array
 
 ```typescript
 interface DocumentOutline {
-  items: any[];
-  source: any;
+  items?: any[];
+  hasOutline: boolean;
 }
 
 onOutlineLoaded(event: DocumentOutline) {
-  console.log('Document outline loaded:', event.items);
-  this.hasOutline = event.items && event.items.length > 0;
+  console.log('Document outline loaded:', event.hasOutline);
+  this.hasOutline = event.hasOutline;
 }
 ```
 
@@ -376,7 +388,7 @@ Here's the complete list of all available events:
 - `onUpdateFindMatchesCount` - Find matches count updated
 
 ### User Interaction Events (4)
-- `onOpenFile` - Open file button clicked
+- `onOpenFile` - File picked with the open file button
 - `onAnnotationLayerRendered` - Annotation layer rendered
 - `onBookmarkClick` - Bookmark clicked
 - `onIdle` - Viewer became idle
@@ -392,7 +404,26 @@ Here's the complete list of all available events:
 - `spreadChange` - Spread mode changed
 - `pageModeChange` - Page mode changed
 
-The groups above list 24 of the component's 35 outputs.
+### Annotation & Editing Events (3)
+- `onAnnotationEditorStateChange` - Annotation editor state changed
+- `annotationEditorChange` - Annotation editor mode changed
+- `onPagesEdited` - Pages reordered, deleted, extracted or merged
+
+### Forms & Loading Events (3)
+- `formDataChange` - Form field values changed
+- `onProgress` - Download progress for an authenticated fetch
+- `onPasswordPrompt` - Password dialog shown
+
+### Read Aloud Events (1)
+- `onReadAloudStateChange` - Read-aloud progress
+
+### Viewer State Events (4)
+- `onSidebarViewChanged` - Sidebar panel switched
+- `onLayersChanged` - Layers loaded or toggled
+- `onNamedAction` - Named action triggered inside the document
+- `onDocumentProperties` - Document-properties dialog opened
+
+The groups above cover all 35 outputs. The last four groups are described under [Annotation & Editing Events](#annotation--editing-events), [Forms & Loading Events](#forms--loading-events), [Read Aloud Events](#read-aloud-events) and [Viewer State Events](#viewer-state-events).
 
 ## Complete Event Handling Example
 
@@ -467,13 +498,13 @@ export class PdfViewerComponent {
   }
 
   onUpdateFindMatchesCount(event: FindMatchesCount) {
-    console.log(`🎯 Found ${event.matchesCount} matches for "${event.query}"`);
+    console.log(`🎯 Match ${event.current} of ${event.total}`);
     this.searchResults = event;
   }
 
   // User interaction events
   onOpenFile() {
-    console.log('📁 Open file button clicked');
+    console.log('📁 File picked with the open file button');
   }
 
   onAnnotationLayerRendered(event: AnnotationLayerRenderEvent) {
@@ -481,7 +512,7 @@ export class PdfViewerComponent {
   }
 
   onBookmarkClick(event: BookmarkClick) {
-    console.log(`🔖 Bookmark clicked, going to page ${event.pageNumber}`);
+    console.log(`🔖 Bookmark clicked: ${event.title}`);
   }
 
   onIdle() {
@@ -496,7 +527,7 @@ export class PdfViewerComponent {
 
   onOutlineLoaded(event: DocumentOutline) {
     console.log('📑 Document outline loaded');
-    this.hasOutline = event.items && event.items.length > 0;
+    this.hasOutline = event.hasOutline;
   }
 
   // Property change events
@@ -523,41 +554,36 @@ export class PdfViewerComponent {
 ```
 
 ```html
+<!-- Bindings are grouped in the same order as the sections above:
+     document, page, view, search, user interaction, metadata, property change -->
 <ng2-pdfjs-viewer
   pdfSrc="assets/sample.pdf"
-  
-  <!-- Document Events -->
+
   (onDocumentLoad)="onDocumentLoad()"
   (onDocumentError)="onDocumentError($event)"
   (onDocumentInit)="onDocumentInit()"
   (onBeforePrint)="onBeforePrint()"
   (onAfterPrint)="onAfterPrint()"
-  
-  <!-- Page Events -->
+
   (onPageChange)="onPageChange($event)"
   (onPagesInit)="onPagesInit($event)"
   (onPageRendered)="onPageRendered($event)"
-  
-  <!-- View Events -->
+
   (onScaleChange)="onScaleChange($event)"
   (onRotationChange)="onRotationChange($event)"
   (onPresentationModeChanged)="onPresentationModeChanged($event)"
-  
-  <!-- Search Events -->
+
   (onFind)="onFind($event)"
   (onUpdateFindMatchesCount)="onUpdateFindMatchesCount($event)"
-  
-  <!-- User Interaction Events -->
+
   (onOpenFile)="onOpenFile()"
   (onAnnotationLayerRendered)="onAnnotationLayerRendered($event)"
   (onBookmarkClick)="onBookmarkClick($event)"
   (onIdle)="onIdle()"
-  
-  <!-- Metadata Events -->
+
   (onMetadataLoaded)="onMetadataLoaded($event)"
   (onOutlineLoaded)="onOutlineLoaded($event)"
-  
-  <!-- Property Change Events -->
+
   (zoomChange)="zoomChange($event)"
   (cursorChange)="cursorChange($event)"
   (scrollChange)="scrollChange($event)"
@@ -571,7 +597,7 @@ export class PdfViewerComponent {
   <span *ngIf="!isLoading">Page {{ currentPage }} of {{ totalPages }}</span>
   <span *ngIf="currentScale !== 1">Scale: {{ (currentScale * 100) | number:'1.0-0' }}%</span>
   <span *ngIf="isSearching">Searching...</span>
-  <span *ngIf="searchResults">{{ searchResults.matchesCount }} matches found</span>
+  <span *ngIf="searchResults">{{ searchResults.total }} matches found</span>
   <span *ngIf="documentTitle">Title: {{ documentTitle }}</span>
   <span *ngIf="hasOutline">📑 Has outline</span>
 </div>
@@ -588,7 +614,7 @@ Events you'll most commonly use:
 
 ### User Interaction Events
 Events for interactive features:
-- `onOpenFile` - Handle file opening
+- `onOpenFile` - Handle a file picked in the viewer
 - `onBookmarkClick` - Handle bookmark navigation
 - `onAnnotationLayerRendered` - Handle annotations
 - `onIdle` - Handle idle state
@@ -642,7 +668,7 @@ onEditorState(state: AnnotationEditorState) {
 
 ### `onProgress`
 - **Type**: `EventEmitter<{ loaded: number; total: number }>`
-- **Description**: Download progress while the component fetches an authenticated document (`httpHeaders`/`withCredentials`)
+- **Description**: Download progress while the component fetches an authenticated document (`httpHeaders`/`withCredentials`). `total` is `0` when the server sends no `content-length`
 
 ### `onPasswordPrompt`
 - **Type**: `EventEmitter<void>`

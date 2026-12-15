@@ -62,8 +62,11 @@ Two things to know:
 
 `pdfSrc` takes a URL string, a `Blob`, a `Uint8Array` or an `ArrayBuffer`.
 
-**A URL on another origin** needs CORS headers from that server. If you can't change them, fetch
-the file through your own backend and pass the result as a Blob.
+**A URL on another origin** can't be passed as a string, whatever CORS headers that server sends.
+The bundled PDF.js viewer refuses a file whose origin differs from its own before it makes any
+request, and the console shows `file origin does not match viewer's`. Fetch the bytes in your app
+and bind them, as in the next example. That fetch needs CORS headers from the other server; a
+fetch through your own backend does not.
 
 **Bytes from your API.** Fetch them and bind the result:
 

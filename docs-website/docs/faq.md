@@ -10,11 +10,12 @@ Common questions and answers about ng2-pdfjs-viewer. This FAQ is compiled from r
 
 ### How do I handle CORS issues with AWS S3 or external domains?
 
-**Problem**: Getting CORS errors when loading PDFs from S3, CDN, or external domains.
+**Problem**: A PDF on S3, a CDN, or any other domain does not load when its URL is passed to `pdfSrc`.
 
-**Solutions**:
+**Cause**: A URL string on another origin is refused by the bundled PDF.js viewer before any request is made, and the console shows `file origin does not match viewer's`. CORS headers on the bucket do not change that, and a pre-signed URL is refused the same way.
 
-1. **Server-side**: Configure CORS headers on your S3 bucket/server:
+**Solution**: Fetch the file in your app and pass the bytes to the viewer as a `Blob`, `Uint8Array` or `ArrayBuffer`. That fetch is an ordinary cross-origin request from your page, so this is where CORS matters: the bucket has to allow `GET` from your app's origin. The whole file is downloaded before the viewer shows it.
+
 ```xml
 <!-- S3 CORS Configuration -->
 <CORSConfiguration>
@@ -26,13 +27,13 @@ Common questions and answers about ng2-pdfjs-viewer. This FAQ is compiled from r
 </CORSConfiguration>
 ```
 
-2. **Client-side**: Load PDF as Blob via your backend proxy:
 ```typescript
-this.http.get(s3Url, { responseType: 'blob' }).subscribe(blob => {
-  this.pdfViewer.pdfSrc = blob;
-  this.pdfViewer.refresh();
-});
+const response = await fetch(signedUrl);
+this.pdfViewer.pdfSrc = await response.blob();
+this.pdfViewer.refresh();
 ```
+
+**Alternatives**: Set `[httpHeaders]` on the tag and the component does the same fetch for you, with the same CORS requirement. Or serve the file through your own backend, on your app's origin, which needs no CORS at all and lets the viewer stream it.
 
 **References**: [#9](https://github.com/intbot/ng2-pdfjs-viewer/issues/9), [Stack Overflow](https://stackoverflow.com/questions/72260393/signed-url-from-s3-to-display-pdf-in-angular-using-ng2-pdfjs-viewer)
 
@@ -106,11 +107,11 @@ customCSS = `
 **Alternative**: Hide individual sections:
 ```html
 <ng2-pdfjs-viewer 
-  [openFile]="false"
-  [download]="false"
-  [print]="false"
-  [viewBookmark]="false"
-  [fullScreen]="false">
+  [showOpenFile]="false"
+  [showDownload]="false"
+  [showPrint]="false"
+  [showViewBookmark]="false"
+  [showFullScreen]="false">
 </ng2-pdfjs-viewer>
 ```
 
@@ -285,9 +286,10 @@ downloadPdf() {
 }
 ```
 
-2. **Print**: Open in new window:
+2. **Print**: Open the PDF in its own tab and print from there. An `externalWindow` viewer shows nothing inline and opens only when you call `refresh()` from a tap or click.
 ```html
-<ng2-pdfjs-viewer [externalWindow]="true"></ng2-pdfjs-viewer>
+<ng2-pdfjs-viewer #popout pdfSrc="assets/document.pdf" [externalWindow]="true"></ng2-pdfjs-viewer>
+<button (click)="popout.refresh()">Open to print</button>
 ```
 
 **References**: [#177](https://github.com/intbot/ng2-pdfjs-viewer/issues/177)
@@ -298,9 +300,14 @@ downloadPdf() {
 
 **Problem**: Printed PDFs have low quality (150 DPI).
 
-**Solution**: This is controlled by PDF.js rendering settings. For production, consider upgrading to PDF.js v3+ which has better print resolution defaults.
+**Solution**: The bundled PDF.js prints at 150 DPI by default. Raise it with the `pdfJsOptions` input, which passes `printResolution` to PDF.js when the viewer starts. There is no need to edit any PDF.js file.
 
-**Temporary workaround**: Modify `pdf.js` constant `PRINT_RESOLUTION` from 150 to 600 (not recommended for library users).
+```html
+<ng2-pdfjs-viewer
+  [pdfSrc]="pdfSrc"
+  [pdfJsOptions]="{ printResolution: 300 }">
+</ng2-pdfjs-viewer>
+```
 
 **References**: [#179](https://github.com/intbot/ng2-pdfjs-viewer/issues/179)
 
@@ -326,7 +333,7 @@ downloadPdf() {
 <button (click)="downloadPdf()">Download</button>
 <ng2-pdfjs-viewer 
   #pdfViewer
-  [download]="false"
+  [showDownload]="false"
   viewerId="myViewer">
 </ng2-pdfjs-viewer>
 ```
@@ -416,25 +423,32 @@ loadComplete() {
 
 ### How do I open multiple PDFs side-by-side in new windows?
 
-**Problem**: `externalWindow` reuses the same tab.
+**Problem**: One `externalWindow` viewer keeps loading every PDF into the same window.
 
-**Solution**: Use unique `viewerId` for each instance:
+**Solution**: Use one `externalWindow` viewer per document and call `refresh()` on each from its own click. A viewer reuses the window it opened, so two viewers give you two windows. The window is named by `target`, not by `viewerId`: leave `target` unset or give each viewer its own name. Two viewers with the same `target` name share one window.
 
 ```html
 <!-- First PDF -->
-<ng2-pdfjs-viewer 
+<ng2-pdfjs-viewer
+  #first
   [pdfSrc]="pdf1"
   [externalWindow]="true"
-  viewerId="viewer1">
+  target="pdf-left">
 </ng2-pdfjs-viewer>
 
 <!-- Second PDF -->
-<ng2-pdfjs-viewer 
+<ng2-pdfjs-viewer
+  #second
   [pdfSrc]="pdf2"
   [externalWindow]="true"
-  viewerId="viewer2">
+  target="pdf-right">
 </ng2-pdfjs-viewer>
+
+<button (click)="first.refresh()">Open first PDF</button>
+<button (click)="second.refresh()">Open second PDF</button>
 ```
+
+Inputs, events and methods other than `refresh()` do not reach an external window. For two documents side by side inside your page, see [Multiple viewers on one page](./guides/multiple-viewers). Window options and reuse rules are in [External window](./features/external-window).
 
 **References**: [#174](https://github.com/intbot/ng2-pdfjs-viewer/issues/174)
 
@@ -501,22 +515,25 @@ this.pdfViewer.refresh();
 
 ### What is `viewerId` and when do I need it?
 
-**Answer**: `viewerId` is required **only when using events** like `onDocumentLoad`, `onPageChange`, etc.
+**Answer**: You never need it for the viewer to work. Every viewer gets an id on its own (`ng2-pdfjs-viewer-ID1`, `ng2-pdfjs-viewer-ID2` and so on), and events such as `onDocumentLoad` and `onPageChange` fire with or without one.
 
 ```html
-<!-- ❌ Events won't work -->
-<ng2-pdfjs-viewer 
+<!-- Both of these fire onDocumentLoad -->
+<ng2-pdfjs-viewer
+  pdfSrc="assets/a.pdf"
   (onDocumentLoad)="loadComplete()">
 </ng2-pdfjs-viewer>
 
-<!-- ✅ Correct -->
-<ng2-pdfjs-viewer 
-  viewerId="myViewer"
+<ng2-pdfjs-viewer
+  viewerId="contract"
+  pdfSrc="assets/b.pdf"
   (onDocumentLoad)="loadComplete()">
 </ng2-pdfjs-viewer>
 ```
 
-**Why**: Events use postMessage between iframe and parent, requiring unique ID for routing.
+**What it does**: The id is added to the viewer frame's URL as a `viewerId` query parameter and printed by `diagnosticLogs`. Set one when you want to tell viewers apart in the browser's dev tools, in your logs or in an end-to-end test. Keep it to letters, digits, hyphens and underscores, because the value goes into the URL as written. It does not name the window of an `externalWindow` viewer; `target` does.
+
+**Why events don't need it**: The component and its iframe exchange `postMessage` messages and match them by window (`event.source`), not by id. That also keeps several viewers on one page apart; see [Multiple viewers on one page](./guides/multiple-viewers).
 
 **References**: [#134](https://github.com/intbot/ng2-pdfjs-viewer/issues/134)
 
@@ -567,7 +584,7 @@ loadComplete() {
 
 ### Why does `diagnosticLogs="false"` still show logs?
 
-**Problem**: Console still shows "PDF.js: 2.2.171" messages.
+**Problem**: Console still shows a line that ends with the PDF.js version, such as "(PDF.js: 6.5.438 [...])", for each document.
 
 **Cause**: Some logs are from PDF.js core, not controlled by the component.
 
@@ -648,7 +665,7 @@ customDownload() {
 
 ```html
 <ng2-pdfjs-viewer 
-  [download]="false"
+  [showDownload]="false"
   [pdfSrc]="pdfSrc">
 </ng2-pdfjs-viewer>
 <button (click)="customDownload()">Download PDF</button>
@@ -686,14 +703,16 @@ customCSS = `
 
 **Problem**: Need to use custom or CDN-hosted PDF worker.
 
-**Solution**: Set before viewer initializes:
+**Solution**: The current release has no separate setting for the worker. The viewer loads it from `build/pdf.worker.mjs` inside the viewer folder, and nothing in the package reads a `window.pdfWorkerSrc` variable. To serve your own copy, host a complete PDF.js folder on your app's origin and point `viewerFolder` at it:
 
-```typescript
-ngOnInit() {
-  // Must set before viewer loads
-  (window as any).pdfWorkerSrc = '/path/to/custom-pdf.worker.js';
-}
+```html
+<ng2-pdfjs-viewer
+  viewerFolder="assets/my-pdfjs"
+  [pdfSrc]="pdfSrc">
+</ng2-pdfjs-viewer>
 ```
+
+The folder has to stay on the same origin as your app, so a worker on a CDN host is not supported.
 
 **References**: [#101](https://github.com/intbot/ng2-pdfjs-viewer/issues/101)
 
@@ -783,9 +802,9 @@ http {
 
 **Cause**: Browser-specific fullscreen API differences.
 
-**Workaround**: Ensure `fullScreen` input is set and test with latest browser:
+**Workaround**: Ensure `showFullScreen` input is set and test with latest browser:
 ```html
-<ng2-pdfjs-viewer [fullScreen]="true"></ng2-pdfjs-viewer>
+<ng2-pdfjs-viewer [showFullScreen]="true"></ng2-pdfjs-viewer>
 ```
 
 **References**: [#111](https://github.com/intbot/ng2-pdfjs-viewer/issues/111)

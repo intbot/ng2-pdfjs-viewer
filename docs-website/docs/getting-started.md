@@ -5,7 +5,7 @@ keywords: [angular pdf viewer setup, ng2-pdfjs-viewer install, pdf.js angular as
 
 # Getting Started
 
-Get ng2-pdfjs-viewer up and running in your Angular application in just a few minutes.
+Three steps: install the package, serve the bundled PDF.js assets, and put one tag in a template.
 
 ## Prerequisites
 
@@ -26,7 +26,16 @@ ng add ng2-pdfjs-viewer
 ```
 
 `ng add` installs the package and adds the PDF.js assets entry to your `angular.json`. If you
-prefer `npm install ng2-pdfjs-viewer --save`, add the assets entry yourself (shown below).
+prefer `npm install ng2-pdfjs-viewer --save`, add this entry yourself to the `assets` array of
+your build target:
+
+```json title="angular.json (build options)"
+{
+  "glob": "**/*",
+  "input": "node_modules/ng2-pdfjs-viewer/pdfjs",
+  "output": "/assets/pdfjs"
+}
+```
 
 ### Step 2: Import the Module
 
@@ -60,11 +69,20 @@ export class AppModule { }
 </ng2-pdfjs-viewer>
 ```
 
-The `pdfSrc` property accepts URLs (strings), Blob objects, or Uint8Array byte arrays.
+The `pdfSrc` property accepts a URL string, a `Blob`, a `Uint8Array` or an `ArrayBuffer`.
 
 ### Step 4: Add a PDF File
 
-Place a PDF file in your `src/assets/` folder (e.g., `sample.pdf`).
+Where the file goes depends on when your app was created:
+
+- **Created with Angular 18 or newer**: static files live in `public/`. Put the file at
+  `public/assets/sample.pdf`. A new app has no `assets` folder there, so create it.
+- **Created with Angular 17 or older**: put the file at `src/assets/sample.pdf`.
+
+Both layouts serve it as `assets/sample.pdf`, the path used in step 3. If you are not sure which
+one you have, look at the `assets` array of your build target in `angular.json`: it lists `public`
+or `src/assets`. `ng add` appends the PDF.js entry to that same array and works with either
+layout.
 
 ## That's It! 🎉
 
@@ -115,7 +133,7 @@ export class AppComponent {
 
 ### PDF Not Loading?
 
-1. **Check the file path**: Ensure your PDF is in `src/assets/`
+1. **Check the file path**: Ensure your PDF is in the folder from step 4 (`public/assets/` or `src/assets/`) and that `pdfSrc` matches it
 2. **Check browser console**: Look for any error messages
 3. **Verify file size**: Large PDFs may take time to load
 4. **CORS issues**: Ensure your server allows PDF access
@@ -130,12 +148,13 @@ export class AppComponent {
 
 **PDF viewer stuck at loading screen in production**
 
-This is caused by incorrect MIME types for `.mjs` and `.ftl` files.
+This is caused by incorrect MIME types for `.mjs`, `.wasm` and `.ftl` files.
 
 **Nginx configuration:**
 ```nginx
 types {
     application/javascript  js mjs;
+    application/wasm        wasm;
     text/plain             ftl;
 }
 ```
@@ -144,11 +163,12 @@ types {
 ```xml
 <staticContent>
   <mimeMap fileExtension=".mjs" mimeType="application/javascript" />
+  <mimeMap fileExtension=".wasm" mimeType="application/wasm" />
   <mimeMap fileExtension=".ftl" mimeType="text/plain" />
 </staticContent>
 ```
 
-**Why**: PDF.js v5+ uses ES modules (`.mjs`) and localization files (`.ftl`) that need proper MIME type configuration.
+**Why**: PDF.js 5 and later ships ES modules (`.mjs`), WebAssembly decoders (`.wasm`) and localization files (`.ftl`), and browsers refuse the first two when the server sends the wrong type. On IIS, a `mimeMap` for an extension the server already knows is an error: add a `<remove fileExtension=".wasm" />` line before it if yours does.
 
 ## What's Next?
 
