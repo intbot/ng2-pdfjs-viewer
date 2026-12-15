@@ -8,6 +8,54 @@ import Downloads from '@site/src/components/Downloads';
 
 import styles from './home.module.css';
 
+// schema.org description of the library for search engines and AI assistants. Facts only:
+// no ratings, no version number that would go stale between releases.
+const SOFTWARE_JSON_LD = JSON.stringify({
+  '@context': 'https://schema.org',
+  '@graph': [
+    {
+      '@type': 'SoftwareApplication',
+      '@id': 'https://angularpdf.com/#software',
+      name: 'ng2-pdfjs-viewer',
+      description:
+        'Open-source Angular PDF viewer component built on Mozilla PDF.js: viewing, annotation editing and e-signatures, form filling, search, page organization, read-aloud and a bring-your-own AI assistant. Supports Angular 16 through 22.',
+      applicationCategory: 'DeveloperApplication',
+      applicationSubCategory: 'Angular component library',
+      operatingSystem: 'Any (runs in the browser)',
+      url: 'https://angularpdf.com/',
+      downloadUrl: 'https://www.npmjs.com/package/ng2-pdfjs-viewer',
+      installUrl: 'https://angularpdf.com/docs/getting-started',
+      softwareHelp: 'https://angularpdf.com/docs/intro',
+      releaseNotes: 'https://angularpdf.com/docs/changelog',
+      license: 'https://www.apache.org/licenses/LICENSE-2.0',
+      isAccessibleForFree: true,
+      offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+      datePublished: '2018-03-29',
+      author: { '@type': 'Person', name: 'Aneesh Gopalakrishnan', url: 'https://github.com/codehippie1' },
+      sameAs: ['https://github.com/intbot/ng2-pdfjs-viewer', 'https://www.npmjs.com/package/ng2-pdfjs-viewer'],
+    },
+    {
+      '@type': 'SoftwareSourceCode',
+      name: 'ng2-pdfjs-viewer',
+      codeRepository: 'https://github.com/intbot/ng2-pdfjs-viewer',
+      programmingLanguage: 'TypeScript',
+      runtimePlatform: 'Angular',
+      license: 'https://www.apache.org/licenses/LICENSE-2.0',
+      targetProduct: { '@id': 'https://angularpdf.com/#software' },
+    },
+    {
+      '@type': 'WebSite',
+      name: 'ng2-pdfjs-viewer',
+      url: 'https://angularpdf.com/',
+      potentialAction: {
+        '@type': 'SearchAction',
+        target: 'https://angularpdf.com/search?q={search_term_string}',
+        'query-input': 'required name=search_term_string',
+      },
+    },
+  ],
+});
+
 // The interactive playground (the Angular app). Deep-links use hash routes.
 const PLAYGROUND = 'https://demo.angularpdf.com/';
 const feat = (route: string) => `${PLAYGROUND}#/${route}`;
@@ -39,14 +87,14 @@ function Hero() {
         <div className={styles.hero}>
           <div>
             <span className={styles.eyebrow}>
-              <span className={styles.live} /> <Downloads /> downloads · since 2018 · Angular 10–22
+              <span className={styles.live} /> <Downloads /> downloads · since 2018 · Angular 16–22
             </span>
             <h1 className={styles.title}>
               The Angular PDF viewer you can<br />
               <em>try</em> before you npm i.
             </h1>
             <p className={styles.sub}>
-              40+ inputs, 19 events, zero runtime dependencies. Flip a control, watch the real{' '}
+              100+ inputs, 35 events, zero runtime dependencies. Flip a control, watch the real{' '}
               <code>&lt;ng2-pdfjs-viewer&gt;</code> react, and copy the exact code — or open it live in StackBlitz.
             </p>
             <div className={styles.ctaRow}>
@@ -55,10 +103,10 @@ function Hero() {
               <a className={styles.btnG} href="https://github.com/intbot/ng2-pdfjs-viewer" target="_blank" rel="noopener">★ Star on GitHub</a>
             </div>
             <div className={styles.stats}>
-              <div><b>40+</b><span>inputs</span></div>
-              <div><b>19</b><span>events</span></div>
+              <div><b>100+</b><span>inputs</span></div>
+              <div><b>35</b><span>events</span></div>
               <div><b>0</b><span>runtime deps</span></div>
-              <div><b>v10–22</b><span>Angular</span></div>
+              <div><b>v16–22</b><span>Angular</span></div>
             </div>
           </div>
 
@@ -141,9 +189,10 @@ export default function Home(): JSX.Element {
   const { siteConfig } = useDocusaurusContext();
   return (
     <Layout
-      title={`${siteConfig.title} - Angular PDF Viewer`}
-      description="The most comprehensive Angular PDF viewer powered by Mozilla PDF.js. 9M+ downloads, mobile-first, production-ready.">
+      title="Angular PDF Viewer for Angular 16 to 22"
+      description="ng2-pdfjs-viewer is an open-source Angular PDF viewer built on Mozilla PDF.js: annotate, sign, fill forms, search and read aloud from one component. 9M+ downloads since 2018.">
       <Head>
+        <script type="application/ld+json">{SOFTWARE_JSON_LD}</script>
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link
           href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Instrument+Serif:ital@1&family=JetBrains+Mono:wght@400;500&display=swap"

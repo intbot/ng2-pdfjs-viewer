@@ -15,7 +15,7 @@ ng2-pdfjs-viewer is an open-source Angular component that wraps Mozilla PDF.js i
 
 ## One paragraph
 
-ng2-pdfjs-viewer is an open-source Angular component that wraps Mozilla PDF.js in one `<ng2-pdfjs-viewer>` tag: viewing, printing, annotation editing and e-signatures, AcroForm filling, full-text search, page organization, read-aloud, and a bring-your-own AI assistant. First published in 2018, it has passed <Downloads /> npm downloads and supports Angular 10 through 22 from a single package, with zero runtime dependencies.
+ng2-pdfjs-viewer is an open-source Angular component that wraps Mozilla PDF.js in one `<ng2-pdfjs-viewer>` tag: viewing, printing, annotation editing and e-signatures, AcroForm filling, full-text search, page organization, read-aloud, and a bring-your-own AI assistant. First published in 2018, it has passed <Downloads /> npm downloads and supports Angular 16 through 22 from a single package, with zero runtime dependencies.
 
 ## Key facts
 
@@ -25,7 +25,7 @@ ng2-pdfjs-viewer is an open-source Angular component that wraps Mozilla PDF.js i
 | What it is | An Angular PDF viewer component built on Mozilla PDF.js |
 | On npm since | 2018 |
 | Downloads | <Downloads /> |
-| Angular support | 10 through 22, one package (peer range `>=10`) |
+| Angular support | 16 through 22, one package (peer range `>=16`) |
 | PDF.js | 6.x, bundled |
 | Runtime dependencies | 0 |
 | License | Apache-2.0 |

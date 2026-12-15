@@ -383,3 +383,55 @@ describe("sidebar/layers/named-action/document-properties relays", () => {
     expect(seen.props.length).toBe(1);
   });
 });
+
+describe("pdfSrc byte sources become blob URLs", () => {
+  // createFileUrl() is what turns a non-string pdfSrc into the URL handed to
+  // viewer.html. Capture the Blob it builds instead of creating a real URL.
+  function fileBlobFor(src: any): Blob {
+    const created: Blob[] = [];
+    const realCreate = URL.createObjectURL;
+    const realRevoke = URL.revokeObjectURL;
+    (URL as any).createObjectURL = (b: Blob) => (created.push(b), "blob:test");
+    (URL as any).revokeObjectURL = () => {};
+    try {
+      const c = makeComponent();
+      c.pdfSrc = src;
+      expect((c as any).createFileUrl()).toBe(encodeURIComponent("blob:test"));
+    } finally {
+      (URL as any).createObjectURL = realCreate;
+      (URL as any).revokeObjectURL = realRevoke;
+    }
+    expect(created.length).toBe(1);
+    return created[0];
+  }
+
+  it("accepts an ArrayBuffer and leaves it usable", async () => {
+    const buf = new Uint8Array([37, 80, 68, 70, 45]).buffer; // "%PDF-"
+    const blob = fileBlobFor(buf);
+    expect(blob.type).toBe("application/pdf");
+    expect(new Uint8Array(await blob.arrayBuffer())).toEqual(new Uint8Array([37, 80, 68, 70, 45]));
+    expect(buf.byteLength).toBe(5); // not detached
+  });
+
+  it("respects a Uint8Array view's offset and length", async () => {
+    const view = new Uint8Array([0, 0, 37, 80, 68, 70, 0]).subarray(2, 6);
+    const blob = fileBlobFor(view);
+    expect(new Uint8Array(await blob.arrayBuffer())).toEqual(new Uint8Array([37, 80, 68, 70]));
+  });
+});
+
+describe("relative string pdfSrc resolves against the app, not viewer.html", () => {
+  const resolve = (src: string) => (makeComponent() as any).resolveRelativeSrc(src);
+
+  it("makes a relative path absolute against document.baseURI and keeps its hash", () => {
+    expect(resolve("assets/sample.pdf")).toBe(new URL("assets/sample.pdf", document.baseURI).href);
+    expect(resolve("docs/a.pdf#page=2")).toBe(new URL("docs/a.pdf#page=2", document.baseURI).href);
+    expect(resolve("../up.pdf")).toBe(new URL("../up.pdf", document.baseURI).href);
+  });
+
+  it("leaves absolute, protocol-relative, root-relative, blob and data sources alone", () => {
+    for (const src of ["https://x.test/a.pdf", "//cdn.test/a.pdf", "/assets/a.pdf", "blob:https://x.test/1", "data:application/pdf;base64,AA=="]) {
+      expect(resolve(src)).toBe(src);
+    }
+  });
+});

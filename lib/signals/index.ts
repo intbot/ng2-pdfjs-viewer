@@ -9,9 +9,8 @@
 // its source output and starts as `undefined` until that output first fires
 // (`loaded`/`totalPages` are derived from page initialization).
 //
-// Requires Angular 16+ (signals + `@angular/core/rxjs-interop`). The base package
-// keeps its `>=10` peer range; only this entry point needs 16+, so import it from
-// the subpath and apps on older Angular never load it:
+// Requires Angular 16+ (signals + `@angular/core/rxjs-interop`), the same floor as the
+// base package. Import it from the subpath:
 //
 //   import { pdfViewerSignals } from "ng2-pdfjs-viewer/signals";
 //

@@ -1,6 +1,6 @@
 ---
 title: Angular PDF Viewer
-description: A comprehensive Angular PDF viewer component built on Mozilla PDF.js 6. Add viewing, annotation, signatures, forms, search, and read-aloud to an Angular app with one tag. Supports Angular 10 through 22.
+description: A comprehensive Angular PDF viewer component built on Mozilla PDF.js 6. Add viewing, annotation, signatures, forms, search, and read-aloud to an Angular app with one tag. Supports Angular 16 through 22.
 keywords:
   - angular pdf viewer
   - angular pdf viewer component
@@ -19,7 +19,7 @@ import Downloads from '@site/src/components/Downloads';
 `ng2-pdfjs-viewer` is an Angular PDF viewer component built on Mozilla PDF.js. One tag,
 `<ng2-pdfjs-viewer>`, renders a document and gives you annotations, signatures, AcroForm
 filling, search, page editing, printing, theming, and read-aloud through declarative inputs and
-events. It has been on npm since 2018, passed <Downloads /> downloads, and supports Angular 10 through 22
+events. It has been on npm since 2018, passed <Downloads /> downloads, and supports Angular 16 through 22
 with zero runtime dependencies.
 
 This page answers the questions people ask when they pick an Angular PDF viewer. Each one links to
@@ -49,8 +49,8 @@ bundled PDF.js assets, covered in [Getting Started](./getting-started).
 
 ## Which Angular versions are supported?
 
-The peer range is `>=10`, and the package is built and tested on Angular 22. That is the widest
-Angular support in the category from a single package: one install covers Angular 10 through 22.
+The peer range is `>=16`, and the package is built and tested on Angular 22: one install covers
+Angular 16 through 22.
 PDF.js 6 is bundled, so you do not manage a separate PDF.js dependency or worker version.
 
 ## Can it edit and save PDF annotations?

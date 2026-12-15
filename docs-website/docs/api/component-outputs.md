@@ -392,7 +392,7 @@ Here's the complete list of all available events:
 - `spreadChange` - Spread mode changed
 - `pageModeChange` - Page mode changed
 
-**Total: 24 Events**
+The groups above list 24 of the component's 35 outputs.
 
 ## Complete Event Handling Example
 

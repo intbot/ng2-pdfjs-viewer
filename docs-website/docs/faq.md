@@ -1,4 +1,8 @@
+import FaqJsonLd from '@site/src/components/FaqJsonLd';
+
 # Frequently Asked Questions (FAQ)
+
+<FaqJsonLd />
 
 Common questions and answers about ng2-pdfjs-viewer. This FAQ is compiled from recurring GitHub issues and Stack Overflow questions.
 

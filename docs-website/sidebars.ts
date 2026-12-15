@@ -20,6 +20,13 @@ const sidebars: SidebarsConfig = {
     'installation',
     {
       type: 'category',
+      label: 'Guides',
+      items: [
+        'guides/display-pdf-in-angular',
+      ],
+    },
+    {
+      type: 'category',
       label: 'Features',
       items: [
         'features/overview',

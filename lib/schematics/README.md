@@ -1,28 +1,15 @@
-# Schematics — `ng add ng2-pdfjs-viewer`
+# Schematics: `ng add ng2-pdfjs-viewer`
 
-Source for the `ng-add` schematic. The source is committed; the **build/publish wiring is
-deferred** to a clean (non-Windows) checkout to avoid regenerating `lib/package-lock.json` on
-Windows (doing so drops cross-platform optional binaries and breaks Linux `npm ci` at release).
+`ng add ng2-pdfjs-viewer` installs the package (the CLI does that part) and then runs
+`ng-add/index.cjs`, which adds the PDF.js assets entry to the app's `angular.json` and prints
+the import step.
 
-## Wiring checklist (do on a clean/Linux checkout, then verify the build)
+The schematic is plain CommonJS with no imports, so it needs no build step and no
+`@angular-devkit` dependencies. The file is `.cjs` because the published package is
+`"type": "module"` (npm leaves a nested `package.json` out of the tarball, so that route
+doesn't work). `ng-package.json` copies the folder into `dist/`,
+and `"schematics"` in `lib/package.json` points the CLI at `collection.json`.
 
-1. Add devDeps in `lib/package.json` (lets the schematic compile and resolve its imports):
-   - `@angular-devkit/schematics`
-   - `@schematics/angular`
-   Run `npm install` on Linux so `package-lock.json` regenerates with the full cross-platform graph.
-2. Add the published entry point to `lib/package.json`:
-   ```json
-   "schematics": "./schematics/collection.json"
-   ```
-3. Add a compile + copy step and fold it into `build`:
-   ```json
-   "build-schematics": "tsc -p schematics/tsconfig.json && shx cp schematics/collection.json dist/schematics/collection.json && shx cp schematics/ng-add/schema.json dist/schematics/ng-add/schema.json",
-   "build": "... && npm run build-schematics"
-   ```
-4. Confirm `dist/schematics/collection.json`, `dist/schematics/ng-add/index.js`, and
-   `dist/schematics/ng-add/schema.json` exist after `npm run build`.
-5. Smoke test: `ng add ng2-pdfjs-viewer` against a scratch Angular app; verify the dependency is
-   added and the assets reminder prints.
-
-Keep the `version` in `ng-add/index.ts` roughly in step with the current major (it is a safety net;
-the CLI installs the real version before the schematic runs, and `overwrite: false` preserves it).
+Tests: `tests/ng-add-schematic.spec.ts`. To try it against a real app, pack the build
+(`npm run package`), install the tarball in a scratch Angular app and run
+`ng generate ng2-pdfjs-viewer:ng-add`.

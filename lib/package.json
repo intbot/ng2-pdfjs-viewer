@@ -1,6 +1,6 @@
 {
   "name": "ng2-pdfjs-viewer",
-  "version": "26.6.1",
+  "version": "26.7.0",
   "description": "The most comprehensive Angular PDF viewer, powered by Mozilla PDF.js 6 — view, annotate, sign, fill forms, search, and read aloud from one component. 9M+ downloads, mobile-first, production-ready.",
   "author": {
     "name": "Aneesh Gopalakrishnan",
@@ -27,10 +27,17 @@
     "vitest": "^4.1.8"
   },
   "peerDependencies": {
-    "@angular/common": ">=10.0.0",
-    "@angular/core": ">=10.0.0"
+    "@angular/common": ">=16.0.0",
+    "@angular/core": ">=16.0.0"
   },
   "$schema": "./node_modules/ng-packagr/package.schema.json",
+  "schematics": "./schematics/collection.json",
+  "typesVersions": {
+    "*": {
+      "ai": ["types/ng2-pdfjs-viewer-ai.d.ts"],
+      "signals": ["types/ng2-pdfjs-viewer-signals.d.ts"]
+    }
+  },
   "homepage": "https://angularpdf.com/",
   "bugs": {
     "url": "https://github.com/intbot/ng2-pdfjs-viewer/issues"
@@ -69,7 +76,7 @@
   "readme": "README.md",
   "scripts": {
     "clean": "shx rm -rf ./dist",
-    "build": "npm run clean && ng-packagr -p ng-package.json && npm run copy-readme && npm run sbom && npm run remove-source-maps && npm run polyfill-pdfjs && npm run minify-pdfjs && npm run minify-css",
+    "build": "npm run clean && ng-packagr -p ng-package.json && node scripts/strip-unused-tslib.mjs && npm run copy-readme && npm run sbom && npm run remove-source-maps && npm run polyfill-pdfjs && npm run minify-pdfjs && npm run minify-css",
     "copy-readme": "shx cp ../README.md dist/README.md",
     "sbom": "node scripts/sbom.mjs",
     "remove-source-maps": "shx rm -f dist/pdfjs/build/*.map dist/pdfjs/web/*.map dist/fesm2022/*.map && node -e \"const fs=require('fs'),p='dist/fesm2022/ng2-pdfjs-viewer.mjs';fs.writeFileSync(p,fs.readFileSync(p,'utf8').replace(/\\/\\/# sourceMappingURL=\\S+\\s*$/,''))\"",
