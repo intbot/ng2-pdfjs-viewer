@@ -23,6 +23,10 @@ const sidebars: SidebarsConfig = {
       label: 'Guides',
       items: [
         'guides/display-pdf-in-angular',
+        'guides/angular-22-standalone-signals',
+        'guides/multiple-viewers',
+        'guides/server-side-rendering',
+        'guides/troubleshooting',
       ],
     },
     {
@@ -58,8 +62,9 @@ const sidebars: SidebarsConfig = {
       type: 'category',
       label: 'Migration Guide',
       items: [
-        'migration/from-ng2-pdf-viewer',
         'migration/overview',
+        'migration/from-ng2-pdf-viewer',
+        'migration/from-forks',
       ],
     },
     {

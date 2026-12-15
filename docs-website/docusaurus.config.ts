@@ -195,7 +195,7 @@ const config: Config = {
     prism: {
       theme: prismThemes.github,
       darkTheme: prismThemes.dracula,
-      additionalLanguages: ['typescript', 'javascript', 'bash', 'json'],
+      additionalLanguages: ['typescript', 'javascript', 'bash', 'json', 'diff'],
     },
     metadata: [
       { name: 'keywords', content: 'angular pdf viewer, angular-pdf-viewer, pdf-viewer, pdf-reader, PDF, pdfjs, pdf.js, ng2-pdfjs-viewer, angular-component, angular-pdf, angular 16 - 22, angular 22, angular-library, typescript, javascript, pdf-rendering, pdf-annotations, pdf-forms, pdf-signature, pdf-search, pdf-zoom, pdf-printing, text-to-speech, mobile-first, accessibility, open-source'},

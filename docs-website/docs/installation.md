@@ -59,15 +59,17 @@ For production deployments using IIS, add to your `web.config`:
 
 ## Angular Version Compatibility
 
-| Angular Version | Support Level | Notes |
+The current release, 26.7.0, needs Angular 16 or newer. Its peer range is `>=16`, and npm stops the install on anything older.
+
+| Your Angular | What to install | PDF.js engine |
 |----------------|---------------|-------|
-| **20.0+** | ✅ **Recommended** | Fully tested and optimized |
-| **15.0 - 19.x** | ✅ **Supported** | Should work with minor testing |
-| **10.0 - 14.x** | ✅ **Supported** | Compatible with testing |
-| **2.0 - 9.x** | ⚠️ **Legacy** | May require additional testing |
+| **16 to 22** | `ng2-pdfjs-viewer@latest` | 6.5.438 |
+| **15** | `ng2-pdfjs-viewer@15.0.0`, or upgrade Angular first | 2.2.171 |
+| **14** | `ng2-pdfjs-viewer@14.0.0`, or upgrade Angular first | 2.2.171 |
+| **13** | `ng2-pdfjs-viewer@13.2.2`, or upgrade Angular first | 2.2.171 |
 
 :::note
-While the library supports Angular 2.0+, it's primarily tested and optimized for Angular 22. For production use with older versions, thorough testing is recommended.
+The library is built and tested on Angular 22, and checked on a stock Angular 16 app. The three older releases in the table keep an old app building on the 2019 PDF.js 2.2.171 engine, nothing more: new fixes go into the current release. [Upgrading from 20.x](./migration/overview) covers the move.
 :::
 
 ## Module Import

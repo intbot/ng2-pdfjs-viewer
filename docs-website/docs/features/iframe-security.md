@@ -1,10 +1,10 @@
 # iframe Security
 
-ng2-pdfjs-viewer includes built-in iframe security features to protect your application from potential security vulnerabilities.
+The component loads PDF.js in an iframe that carries a `sandbox` attribute. This page lists the tokens it sets, what the `iframeSandbox` input can add to them, and what the sandbox does and does not protect against.
 
 ## 🔒 Security Overview
 
-The library uses static iframe sandbox attributes to provide a secure environment for PDF viewing while maintaining full functionality. The sandbox configuration is fixed for security and Angular compliance.
+Every viewer iframe gets the same seven sandbox tokens. They can't be removed. The `iframeSandbox` input can add up to three more from a fixed allowlist.
 
 ### Built-in Security Configuration
 
@@ -12,236 +12,155 @@ The library uses static iframe sandbox attributes to provide a secure environmen
 <ng2-pdfjs-viewer pdfSrc="document.pdf"></ng2-pdfjs-viewer>
 ```
 
-**Static sandbox attributes (always enabled):**
-- `allow-forms` - Enables PDF form functionality
-- `allow-scripts` - Enables PDF.js JavaScript execution
-- `allow-same-origin` - Enables loading PDF files and assets
-- `allow-modals` - Enables PDF.js dialogs (print, download)
+**Default sandbox tokens (always set):**
+- `allow-forms`: form fields in a PDF
+- `allow-scripts`: PDF.js is JavaScript, so the viewer page has to run scripts
+- `allow-same-origin`: the component and the viewer page work together as same-origin documents
+- `allow-modals`: the print dialog and other browser dialogs
+- `allow-downloads`: the download button
+- `allow-popups` and `allow-popups-to-escape-sandbox`: a link inside a PDF opens in a new tab that is not sandboxed
 
-## 🛡️ Security Benefits
+## 🛡️ What the Sandbox Does and Does Not Do
 
-### XSS Prevention
-- Prevents malicious scripts in PDFs from affecting the parent page
-- Isolates PDF.js execution environment
-- Blocks unauthorized access to parent window context
+### It limits links and navigation
+- Without a top-navigation token, a link or a navigation started inside the frame cannot replace the host page.
+- Links inside a PDF open in a new tab by default (`externalLinkTarget` is `'blank'`).
 
-### CSP Compliance
-- Meets Content Security Policy requirements
-- Compatible with strict CSP headers
-- Reduces security audit findings
+### It is not a wall around the viewer code
+- The viewer page is same-origin with your app and has both `allow-scripts` and `allow-same-origin`. Script running in that page can reach the parent document, so the sandbox is not a containment boundary against the PDF.js code itself.
+- Chrome says the same in the console for every viewer: `An iframe which has both allow-scripts and allow-same-origin for its sandbox attribute can escape its sandboxing.` That warning is expected.
 
-### Data Protection
-- Limits iframe access to parent window
-- Prevents data exfiltration through PDFs
-- Protects sensitive application data
+### Where protection against hostile PDFs comes from
+- PDF.js's own parsing and rendering isolation. If that were bypassed, the sandbox attribute would not stop code in the viewer page from reaching your page.
+- Keeping the package current, because each release bundles a specific PDF.js version. 26.5.0, for example, moved to a PDF.js with Mozilla's security fixes.
 
-### Enterprise Ready
-- Suitable for corporate security environments
-- Meets regulatory compliance requirements
-- Integrates with security monitoring tools
+For Content Security Policy, see [Security Features](./security).
 
 ## ⚙️ Configuration Options
 
 ### Basic Usage
 
 ```html
-<!-- Built-in security (always enabled) -->
+<!-- Default sandbox tokens (always set) -->
 <ng2-pdfjs-viewer 
   pdfSrc="document.pdf">
 </ng2-pdfjs-viewer>
 ```
 
-### iframe Border Customization
+### Adding Tokens with `iframeSandbox`
 
 ```html
-<!-- Custom border styling -->
 <ng2-pdfjs-viewer 
   pdfSrc="document.pdf"
-  iframeBorder="2px solid #ccc">
+  iframeSandbox="allow-top-navigation-by-user-activation">
 </ng2-pdfjs-viewer>
 ```
 
-> **Note**: Sandbox attributes are fixed for security and Angular compliance. Only border styling can be customized.
+`iframeSandbox` takes a space-separated string and appends the tokens it accepts to the default seven. It accepts three: `allow-top-navigation-by-user-activation`, `allow-top-navigation` and `allow-presentation`. Every other token is ignored, including one that is already in the default list, and the console shows `ng2-pdfjs-viewer: ignoring sandbox tokens not in the allowlist:` followed by the names.
+
+The value is read once, when the component's view is created. Set it in the template; changing it later does not update the iframe.
+
+### iframe Border
+
+```html
+<ng2-pdfjs-viewer 
+  pdfSrc="document.pdf"
+  [iframeBorder]="1">
+</ng2-pdfjs-viewer>
+```
+
+`iframeBorder` is an on/off switch. With `0`, the default, the iframe has no border. Any other value gives it a `1px solid #ccc` border; the value itself is not used as CSS.
+
+> **Note**: The default sandbox tokens can't be reduced. `iframeSandbox` only adds to them.
 
 ## 📋 Sandbox Attributes Reference
 
-### Required Attributes
+### Default Tokens
 
-| Attribute | Purpose | Required For |
-|-----------|---------|--------------|
-| `allow-forms` | PDF form functionality | PDF form filling and submission |
-| `allow-scripts` | JavaScript execution | PDF.js viewer functionality |
-| `allow-same-origin` | Same-origin requests | Loading PDF files and assets |
-| `allow-modals` | Dialog boxes | Print dialog, download confirmations |
+| Token | What it allows |
+|-----------|---------|
+| `allow-forms` | Form fields in a PDF |
+| `allow-scripts` | Scripts in the viewer page, which is how PDF.js runs |
+| `allow-same-origin` | The viewer page keeps your app's origin, which the component relies on |
+| `allow-modals` | The print dialog and other browser dialogs |
+| `allow-downloads` | Downloads started from the viewer |
+| `allow-popups` | Opening a new tab, used for links inside a PDF |
+| `allow-popups-to-escape-sandbox` | That new tab is not sandboxed |
 
-### Optional Attributes
+### Tokens `iframeSandbox` Accepts
 
-| Attribute | Purpose | Use Case |
+| Token | What it allows | Note |
 |-----------|---------|----------|
-| `allow-popups` | Open new windows | External window functionality |
-| `allow-downloads` | Download files | PDF download functionality |
-| `allow-top-navigation` | Navigate parent window | PDF navigation features |
-| `allow-pointer-lock` | Pointer lock API | Advanced interaction features |
+| `allow-top-navigation-by-user-activation` | The frame can navigate the host page after a user gesture such as a click | Prefer this one |
+| `allow-top-navigation` | The frame can navigate the host page at any time | A document could redirect the whole page without a click. Use it with documents you fully trust |
+| `allow-presentation` | The Presentation API | |
 
-### Security Attributes
-
-| Attribute | Purpose | Security Impact |
-|-----------|---------|-----------------|
-| `allow-same-origin` | Same-origin requests | Required for functionality |
-| `allow-forms` | Form submission | Required for PDF forms |
-| `allow-scripts` | JavaScript execution | Required for PDF.js |
-| `allow-modals` | Dialog boxes | Required for user interactions |
-
-## 🔧 Advanced Configuration
-
-### Border Customization
-
-```typescript
-export class MyComponent {
-  // Dynamic border configuration
-  borderConfig = "0";
-  
-  // Update border based on theme
-  updateBorder(theme: string) {
-    switch (theme) {
-      case 'dark':
-        this.borderConfig = "1px solid #333";
-        break;
-      case 'light':
-        this.borderConfig = "1px solid #ccc";
-        break;
-      case 'none':
-        this.borderConfig = "0";
-        break;
-    }
-  }
-}
-```
-
-```html
-<ng2-pdfjs-viewer 
-  pdfSrc="document.pdf"
-  [iframeBorder]="borderConfig">
-</ng2-pdfjs-viewer>
-```
+Anything else, `allow-pointer-lock` for example, is rejected.
 
 ## 🧪 Testing Security Configuration
 
-### Basic Functionality Test
+To see what a viewer on your page ended up with, read the attribute in the browser console:
 
 ```typescript
-describe('iframe Security', () => {
-  it('should load PDF with static sandbox', () => {
-    const fixture = TestBed.createComponent(PdfViewerComponent);
-    fixture.componentInstance.pdfSrc = 'test.pdf';
-    fixture.detectChanges();
-    
-    const iframe = fixture.debugElement.query(By.css('iframe'));
-    expect(iframe.nativeElement.sandbox).toBe('allow-forms allow-scripts allow-same-origin allow-modals');
-  });
-  
-  it('should allow custom border configuration', () => {
-    const fixture = TestBed.createComponent(PdfViewerComponent);
-    fixture.componentInstance.pdfSrc = 'test.pdf';
-    fixture.componentInstance.iframeBorder = '2px solid #ccc';
-    fixture.detectChanges();
-    
-    const iframe = fixture.debugElement.query(By.css('iframe'));
-    expect(iframe.nativeElement.style.border).toBe('2px solid #ccc');
-  });
-});
+document.querySelector('ng2-pdfjs-viewer iframe').getAttribute('sandbox');
 ```
 
-### Security Validation Test
+With no `iframeSandbox` it returns the default list:
 
-```typescript
-it('should prevent XSS attacks', () => {
-  // Test that malicious scripts in PDFs cannot access parent window
-  const maliciousPdf = createMaliciousPdf();
-  // ... test implementation
-});
+```text
+allow-forms allow-scripts allow-same-origin allow-modals allow-downloads allow-popups allow-popups-to-escape-sandbox
 ```
+
+Accepted extra tokens appear after it.
 
 ## 🚨 Common Issues and Solutions
 
-### Issue: PDF Forms Not Working
+### Issue: Forms, Download or Print Not Working
 
-**Problem:** PDF forms are not interactive or submit buttons don't work.
+**Problem:** A form field, the download button or the print button does nothing.
 
-**Solution:** Ensure `allow-forms` is included in sandbox attributes.
+**Solution:** The sandbox is not the cause. `allow-forms`, `allow-downloads` and `allow-modals` are in the default list, and `iframeSandbox` ignores them if you pass them again. Look at the browser console and at [Troubleshooting](../guides/troubleshooting) instead.
 
-```html
-<ng2-pdfjs-viewer 
-  pdfSrc="document.pdf"
-  iframeSandbox="allow-forms allow-scripts allow-same-origin allow-modals">
-</ng2-pdfjs-viewer>
-```
+### Issue: A Link in the PDF Should Open in the Same Tab
 
-### Issue: Download/Print Buttons Not Working
+**Problem:** Links inside the PDF open in a new tab, and you want them to navigate the host page.
 
-**Problem:** Download and print functionality is disabled.
-
-**Solution:** Add `allow-modals` to sandbox attributes.
+**Solution:** Set `externalLinkTarget` to `'top'` and grant the matching sandbox token. Both are needed: the target tells PDF.js where to open the link, and the token lets the frame navigate the page.
 
 ```html
 <ng2-pdfjs-viewer 
   pdfSrc="document.pdf"
-  iframeSandbox="allow-forms allow-scripts allow-same-origin allow-modals">
+  externalLinkTarget="top"
+  iframeSandbox="allow-top-navigation-by-user-activation">
 </ng2-pdfjs-viewer>
 ```
 
-### Issue: External Window Not Opening
+### Issue: "ignoring sandbox tokens not in the allowlist" in the Console
 
-**Problem:** "Open in new tab" button doesn't work.
+**Problem:** The console shows `ng2-pdfjs-viewer: ignoring sandbox tokens not in the allowlist:` and one or more token names.
 
-**Solution:** Add `allow-popups` to sandbox attributes.
+**Solution:** Remove those names from `iframeSandbox`. Only the three tokens in the table above are accepted, and default tokens don't need to be repeated.
 
-```html
-<ng2-pdfjs-viewer 
-  pdfSrc="document.pdf"
-  iframeSandbox="allow-forms allow-scripts allow-same-origin allow-modals allow-popups">
-</ng2-pdfjs-viewer>
-```
+### Issue: "can escape its sandboxing" in the Console
 
-### Issue: PDF Not Loading
+**Problem:** Chrome warns that an iframe with both `allow-scripts` and `allow-same-origin` can escape its sandboxing.
 
-**Problem:** PDF fails to load with sandbox enabled.
-
-**Solution:** Ensure `allow-same-origin` is included for same-domain PDFs.
-
-```html
-<ng2-pdfjs-viewer 
-  pdfSrc="document.pdf"
-  iframeSandbox="allow-forms allow-scripts allow-same-origin allow-modals">
-</ng2-pdfjs-viewer>
-```
+**Solution:** Nothing to fix. The viewer needs both tokens, and the warning describes the limit explained near the top of this page: the sandbox is not a containment boundary against the viewer code.
 
 ## 🔍 Security Best Practices
 
-### 1. Use Default Configuration
-- Start with the default sandbox attributes
-- Only add additional permissions when needed
-- Test thoroughly after any changes
+### 1. Keep the Default
+- The default tokens cover the stock viewer. Most apps never need `iframeSandbox`.
 
-### 2. Regular Security Audits
-- Review sandbox configuration regularly
-- Test with security scanning tools
-- Monitor for security advisories
+### 2. Add Top Navigation Only When You Need It
+- Prefer `allow-top-navigation-by-user-activation`, which requires a click.
+- Use `allow-top-navigation` only with documents you fully trust.
 
-### 3. Principle of Least Privilege
-- Only enable permissions that are actually needed
-- Document why each permission is required
-- Remove unused permissions
+### 3. Don't Treat the Sandbox as Isolation
+- Serve documents you are willing to hand to PDF.js, and control who can upload them on your server.
 
-### 4. Environment-Specific Configuration
-- Use stricter settings in production
-- Relax settings only in development when needed
-- Implement security policies consistently
-
-### 5. Monitoring and Logging
-- Monitor for security violations
-- Log sandbox configuration changes
-- Alert on unexpected behavior
+### 4. Stay Current
+- Upgrade the package when a release bundles a newer PDF.js, and replace the `assets/pdfjs` folder with it.
 
 ## 📚 Related Documentation
 
@@ -255,8 +174,8 @@ it('should prevent XSS attacks', () => {
 If you encounter security-related issues:
 
 1. Check the [Common Issues](#-common-issues-and-solutions) section
-2. Review your sandbox configuration
-3. Test with minimal sandbox attributes
+2. Read the iframe's `sandbox` attribute in the browser console, as shown above
+3. Check the console for the "ignoring sandbox tokens" warning
 4. Open an issue on GitHub with details
 
 Remember: Security is a shared responsibility. Always test your configuration and stay updated with security best practices.

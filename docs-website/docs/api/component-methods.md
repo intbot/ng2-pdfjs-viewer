@@ -2,6 +2,13 @@
 
 Complete reference for all ng2-pdfjs-viewer component public methods.
 
+As of 26.7.0 the component has 37 public methods, and 27 of them return a Promise. Call them on a component reference such as `@ViewChild('pdfViewer')`, or on the `let-viewer` context of a custom toolbar template.
+
+Two things to know before you `await` one:
+
+- Methods typed `Promise<ActionExecutionResult>` do not reject. They resolve with `{ actionId, success, error?, timestamp, data? }`, so check `result.success`. If the viewer is not ready yet, the action is queued and the Promise settles when it runs.
+- Methods that return data (`getAnnotations()`, `setAnnotations()`, `getDocumentAsBlob()`, `search()`, `searchNext()`, `searchPrevious()`, `getDocumentText()`, `getFormData()`) reject with an `Error` when the viewer reports a failure.
+
 ## Core Methods
 
 ### `triggerDownload()`
@@ -106,7 +113,7 @@ async goToEnd() {
 ### `setCursor(cursor: string)`
 - **Type**: `Promise<ActionExecutionResult>`
 - **Description**: Set cursor mode
-- **Parameters**: `cursor` - Cursor mode ('grab', 'grabbing', 'text', 'crosshair', etc.)
+- **Parameters**: `cursor` - Cursor mode ('select', 'hand', 'zoom'). Any other value selects the 'select' tool
 - **Returns**: Promise with execution result
 
 ```typescript
@@ -175,7 +182,7 @@ async rotateDocument(direction: 'cw' | 'ccw') {
 
 ### `refresh()`
 - **Type**: `void`
-- **Description**: Refresh the viewer (useful for external window or when PDF needs to be reloaded)
+- **Description**: Refresh the viewer (useful for external window or when PDF needs to be reloaded). The reload discards queued actions; their Promises resolve with `success: false`
 
 ```typescript
 refreshViewer() {
@@ -186,11 +193,11 @@ refreshViewer() {
 
 ### `sendViewerControlMessage(action: string, payload: any)`
 - **Type**: `Promise<any>`
-- **Description**: Send custom control message to the PDF viewer
+- **Description**: Send custom control message to the PDF viewer. The message is posted to the viewer iframe straight away, without the readiness queue the other methods use
 - **Parameters**: 
   - `action` - Action name
   - `payload` - Action payload
-- **Returns**: Promise with response
+- **Returns**: Promise with response. It rejects when the iframe is not available or the viewer answers with an error
 
 ```typescript
 async sendCustomMessage(action: string, data: any) {
@@ -209,8 +216,8 @@ async sendCustomMessage(action: string, data: any) {
 ### `getActionStatus(actionId: string)`
 - **Type**: `'pending' | 'executing' | 'completed' | 'failed' | 'not-found'`
 - **Description**: Get the status of a specific action
-- **Parameters**: `actionId` - Action identifier
-- **Returns**: Action status
+- **Parameters**: `actionId` - Action identifier, as returned in `ActionExecutionResult.actionId`
+- **Returns**: Action status. `'pending'` means queued, `'completed'` and `'failed'` come from the recorded result, and `'not-found'` covers unknown ids and results that have aged out (the component keeps the last 100). The current implementation does not report `'executing'`
 
 ```typescript
 checkActionStatus(actionId: string) {
@@ -223,7 +230,7 @@ checkActionStatus(actionId: string) {
 ### `getQueueStatus()`
 - **Type**: `{ queuedActions: number; executedActions: number }`
 - **Description**: Get current queue status
-- **Returns**: Object with queue statistics
+- **Returns**: Object with queue statistics: `queuedActions` is the number of actions waiting to run, `executedActions` the number of recorded results (at most 100)
 
 ```typescript
 getQueueInfo() {
@@ -235,7 +242,7 @@ getQueueInfo() {
 
 ### `clearActionQueue()`
 - **Type**: `void`
-- **Description**: Clear all queued actions
+- **Description**: Clear all queued actions and the recorded results. Promises of the dropped actions resolve with `success: false`
 
 ```typescript
 clearQueue() {
@@ -251,6 +258,7 @@ clearQueue() {
 - **Description**: Enable or disable URL validation security feature
 - **Parameters**: 
   - `enabled` - Whether to enable URL validation (default: true)
+- **Returns**: Promise with execution result
 
 ```typescript
 async toggleSecurity() {
@@ -275,7 +283,7 @@ dismissWarning() {
 ### `getErrorTemplateData()`
 - **Type**: `any`
 - **Description**: Get data for error template context
-- **Returns**: Error template data object
+- **Returns**: Error template data object: `{ errorMessage, errorName, errorClass }`, the same object `customErrorTpl` receives as its context
 
 ```typescript
 getErrorData() {
@@ -298,7 +306,7 @@ reload() {
 
 ### `goBack()`
 - **Type**: `void`
-- **Description**: Go back in browser history
+- **Description**: Go back in browser history. When there is no history entry to go back to, it calls `window.close()` instead
 
 ```typescript
 navigateBack() {
@@ -309,12 +317,24 @@ navigateBack() {
 
 ### `closeViewer()`
 - **Type**: `void`
-- **Description**: Close the viewer window
+- **Description**: Close the viewer window by calling `window.close()`. Browsers only honor that for windows a script opened
 
 ```typescript
 close() {
   this.pdfViewer.closeViewer();
   console.log('Viewer closed');
+}
+```
+
+### `getIframeClasses()`
+- **Type**: `string`
+- **Description**: Returns the CSS class string for the viewer iframe: `ng2-pdfjs-viewer-iframe`, plus `has-border` when `iframeBorder` is set to anything other than `"0"` or `0`. It is public because the component's own template calls it; applications rarely need it
+
+```typescript
+getClasses() {
+  const classes = this.pdfViewer.getIframeClasses();
+  console.log('Iframe classes:', classes);
+  return classes;
 }
 ```
 
@@ -476,10 +496,12 @@ console.log(`${result.restored} restored, ${result.pending} pending`);
 ### `search(query: string, options?: SearchOptions)`
 - **Type**: `Promise<SearchResult>`
 - **Description**: Programmatic full-text search. Resolves with totals, per-page match counts and pages containing matches; matches highlight in the viewer
+- **Parameters**: `options` - `SearchOptions`: `{ caseSensitive?, entireWord?, highlightAll?, matchDiacritics? }`. `highlightAll` defaults to `true`
+- **Returns**: `SearchResult`: `{ total, current: { page, matchIndex } | null, matchesPerPage, pagesWithMatches }`. `matchesPerPage[0]` is page 1; `pagesWithMatches` holds 1-based page numbers
 
 ### `searchNext()` / `searchPrevious()`
-- **Type**: `Promise<ActionExecutionResult>`
-- **Description**: Step through matches of the active search
+- **Type**: `Promise<SearchResult>`
+- **Description**: Step through matches of the active search. Each call resolves with the updated `SearchResult`
 
 ### `clearSearch()`
 - **Type**: `Promise<ActionExecutionResult>`
@@ -489,7 +511,7 @@ console.log(`${result.restored} restored, ${result.pending} pending`);
 
 ### `getFormData()`
 - **Type**: `Promise<FormDataMap>`
-- **Description**: Current AcroForm field values (field name → value), reflecting user edits
+- **Description**: Current AcroForm field values (field name → value), reflecting user edits. Resolves with `{}` for documents without form fields
 
 ### `setFormField(name: string, value: string | boolean | null)`
 - **Type**: `Promise<ActionExecutionResult>`
@@ -499,11 +521,11 @@ console.log(`${result.restored} restored, ${result.pending} pending`);
 
 ### `getDocumentText(from?: number, to?: number)`
 - **Type**: `Promise<DocumentPageText[]>` (`{ page, text }[]`)
-- **Description**: Extracted text per page (1-based, clamped). The foundation for bring-your-own-AI integrations
+- **Description**: Extracted text per page (1-based, clamped). The foundation for bring-your-own-AI integrations. If the document is still loading, the call waits for it (up to 15 seconds) before extracting
 
 ### `aiAsk(question: string)`
 - **Type**: `Promise<void>`
-- **Description**: Ask the built-in AI panel a question programmatically. Requires `[aiAssistantConfig]`
+- **Description**: Ask the built-in AI panel a question programmatically. Requires `[aiAssistantConfig]`. The call does nothing when the question is blank, when a request is already running, or when no config is set. The answer appears in the panel; the Promise carries no value
 
 ## Read Aloud
 

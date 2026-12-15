@@ -248,7 +248,7 @@ interface SecurityWarning {
 ### Additional Security Measures
 
 1. **Server-Side Validation** - Always validate file access permissions
-2. **Content Security Policy** - Implement CSP headers (viewer is CSP-compliant)
+2. **Content Security Policy** - Implement CSP headers (see the CSP section below for what the component needs)
 3. **HTTPS Only** - Use HTTPS in production
 4. **File Type Validation** - Validate PDF files on upload
 5. **Access Control** - Implement proper user authentication and authorization
@@ -257,29 +257,51 @@ interface SecurityWarning {
 
 ### Overview
 
-ng2-pdfjs-viewer is fully compliant with strict Content Security Policy (`style-src 'self'`). All styling is implemented using CSP-safe methods.
+Two documents are involved, and a strict policy treats them differently.
+
+The **viewer page** inside the iframe works under `style-src 'self'`. Its styles come from external CSS files, class toggles, `element.style.setProperty()` and, for `customCSS`, a constructable stylesheet.
+
+The **component in your page** needs a nonce. Like every Angular component with styles, it has its container, spinner and overlay styles added to your page as a `<style>` element. Under `style-src 'self'` without a nonce the browser blocks that element, the console shows `Applying inline style violates the following Content Security Policy directive`, and the viewer collapses to 150 pixels tall, the default height of an iframe. The PDF still loads inside it.
 
 ### CSP Compliance Features
 
-- ✅ **External Stylesheets** - All static styles loaded from external CSS files
+- ✅ **External Stylesheets** - The viewer page's static styles are loaded from external CSS files
 - ✅ **CSS Custom Properties** - Dynamic styling via `element.style.setProperty()`
 - ✅ **CSS Classes** - Visibility and layout via class toggles
 - ✅ **Constructable stylesheet for `customCSS`** - CSP doesn't restrict it, so no nonce is needed (since 26.5.0)
 
+The one exception is the component's own styles in your page: Angular adds them as a `<style>` element, so a strict `style-src` needs Angular's `ngCspNonce`.
+
 ### Using with Strict CSP
 
-The viewer works with strict CSP policies:
+Put the same nonce in `style-src` and in Angular's `ngCspNonce` attribute on your root element. Your server has to generate a new nonce for each response:
 
 ```html
 <!-- Your index.html -->
 <meta http-equiv="Content-Security-Policy" 
       content="default-src 'self'; 
-               style-src 'self'; 
+               style-src 'self' 'nonce-RANDOM'; 
                script-src 'self';">
 
-<!-- Viewer works without modifications -->
-<ng2-pdfjs-viewer pdfSrc="document.pdf"></ng2-pdfjs-viewer>
+<app-root ngCspNonce="RANDOM"></app-root>
 ```
+
+With that in place the component's styles apply and the viewer keeps its height. The same policy without the nonce is the collapsed case described above.
+
+An inline `style` attribute is blocked by a strict `style-src` too, nonce or not. Give the viewer's wrapper its height from a class in a stylesheet:
+
+```html
+<div class="pdf-box">
+  <ng2-pdfjs-viewer pdfSrc="document.pdf"></ng2-pdfjs-viewer>
+</div>
+```
+
+```css
+/* styles.css */
+.pdf-box { height: 800px; }
+```
+
+A policy in a `<meta>` tag covers your page only. If you send the policy as an HTTP header on every response, the viewer page receives it as well, on top of the policy PDF.js ships in that page. [Troubleshooting](../guides/troubleshooting#content-security-policy) lists what the header then has to allow.
 
 ### Custom CSS with CSP
 
@@ -295,7 +317,7 @@ Up to 26.4.x, `customCSS` used an inline `<style>` element, so a strict CSP need
 `cspNonce`. One limit of constructable stylesheets: `@import` rules inside `customCSS` don't load.
 
 :::tip
-The viewer is CSP-compliant by default. Check the browser console for CSP violations after you change your policy.
+Check the browser console for CSP violations after you change your policy, and check that the viewer still has its full height.
 :::
 
 ## 🚨 Reporting Security Vulnerabilities
