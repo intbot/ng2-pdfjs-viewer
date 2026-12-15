@@ -62,6 +62,11 @@ export interface WrapperOptions {
   opener?: any;
   // PDFViewerApplication; leave out for "PDF.js did not start"
   app?: any;
+  // PDFViewerApplicationOptions (the wrapper only calls get and set)
+  appOptions?: any;
+  // Members for the viewer page's document, in place of the stand-ins
+  // (getElementById, createElement, body) when a spec needs real elements
+  document?: Record<string, any>;
   fetch?: any;
 }
 
@@ -92,6 +97,7 @@ export function loadWrapper(options: WrapperOptions = {}) {
     addEventListener: register(documentListeners),
     removeEventListener: () => {},
     getElementById: () => null,
+    ...(options.document ?? {}),
   };
   class FakeCustomEvent {
     detail: any;
@@ -108,7 +114,7 @@ export function loadWrapper(options: WrapperOptions = {}) {
     "fetch",
     "CustomEvent",
     source,
-  )(win, doc, options.app, undefined, options.fetch, FakeCustomEvent);
+  )(win, doc, options.app, options.appOptions, options.fetch, FakeCustomEvent);
 
   return {
     win,
