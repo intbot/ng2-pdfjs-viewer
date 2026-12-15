@@ -10,7 +10,7 @@ const browser = await puppeteer.launch({ headless: true });
 const page = await browser.newPage();
 await page.setViewport({ width: 1280, height: 820 });
 // networkidle0 also covers the hero's fetch of the live count.
-await page.goto('https://demo.angularpdf.com/#/', { waitUntil: 'networkidle0' });
+await page.goto('https://demo.angularpdf.com/', { waitUntil: 'networkidle0' });
 const viewer = page.frames().find((f) => f.url().includes('viewer.html'));
 await viewer.waitForFunction(() => window.PDFViewerApplication?.pdfDocument && document.querySelector('.page canvas'));
 await new Promise((r) => setTimeout(r, 1500)); // let the first page finish painting
