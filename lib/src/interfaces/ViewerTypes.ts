@@ -353,7 +353,10 @@ export interface AnnotationLayerRenderEvent {
 
 export interface BookmarkClick {
   title: string;
-  dest: string | null;
+  // Named destination (a string) or the explicit destination array stored in
+  // the PDF ([page reference, { name: 'XYZ' }, left, top, zoom]); null for an
+  // entry without a destination (an external link or a named action)
+  dest: string | any[] | null;
   action?: string;
   url?: string;
   // 1-based page the bookmark points at, when its destination resolves to one

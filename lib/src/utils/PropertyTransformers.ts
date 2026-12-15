@@ -35,13 +35,40 @@ const PAGE_MODES: readonly string[] = [
   "attachments",
 ];
 
-// Lowercase + whitelist with fallback
+// One-letter forms the viewer accepted up to 20.0.1 (its URL parameters
+// cursor=H, scroll=W, spread=O ...), mapped to today's names. "p" (page
+// scrolling) did not exist then; it is accepted because the mode exists now.
+const CURSOR_LETTERS: Readonly<Record<string, string>> = {
+  s: "select",
+  h: "hand",
+  z: "zoom",
+};
+const SCROLL_LETTERS: Readonly<Record<string, string>> = {
+  v: "vertical",
+  h: "horizontal",
+  w: "wrapped",
+  p: "page",
+};
+const SPREAD_LETTERS: Readonly<Record<string, string>> = {
+  n: "none",
+  o: "odd",
+  e: "even",
+};
+
+// Lowercase + whitelist with fallback. A one-letter form is replaced by the
+// name it stands for first, so the property, its change event and the
+// message to the viewer all carry the full name.
 const pick = (
   value: string | null | undefined,
   allowed: readonly string[],
   fallback: string,
+  letters?: Readonly<Record<string, string>>,
 ): string => {
-  const v = value ? value.toLowerCase() : "";
+  const lower = typeof value === "string" ? value.trim().toLowerCase() : "";
+  const v =
+    letters && Object.prototype.hasOwnProperty.call(letters, lower)
+      ? letters[lower]
+      : lower;
   return allowed.includes(v) ? v : fallback;
 };
 
@@ -81,14 +108,16 @@ export class PropertyTransformers {
   };
 
   static transformCursor = {
-    toViewer: (cursor: string): string => pick(cursor, CURSOR_MODES, "select"),
+    toViewer: (cursor: string): string =>
+      pick(cursor, CURSOR_MODES, "select", CURSOR_LETTERS),
 
     fromViewer: (viewerCursor: any): string =>
       typeof viewerCursor === "string" ? viewerCursor : "select",
   };
 
   static transformScroll = {
-    toViewer: (scroll: string): string => pick(scroll, SCROLL_MODES, "vertical"),
+    toViewer: (scroll: string): string =>
+      pick(scroll, SCROLL_MODES, "vertical", SCROLL_LETTERS),
 
     fromViewer: (viewerScroll: any): string => {
       if (typeof viewerScroll === "number") {
@@ -99,7 +128,8 @@ export class PropertyTransformers {
   };
 
   static transformSpread = {
-    toViewer: (spread: string): string => pick(spread, SPREAD_MODES, "none"),
+    toViewer: (spread: string): string =>
+      pick(spread, SPREAD_MODES, "none", SPREAD_LETTERS),
 
     fromViewer: (viewerSpread: any): string => {
       if (typeof viewerSpread === "number") {

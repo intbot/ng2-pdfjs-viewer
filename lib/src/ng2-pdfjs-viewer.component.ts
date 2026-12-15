@@ -171,8 +171,11 @@ interface PropertyRegistration {
 const PROPERTY_REGISTRY: ReadonlyArray<PropertyRegistration> = [
   // Control visibility (DOM toggles)
   { prop: "showOpenFile", action: "show-openfile", level: 3, init: "always" },
-  { prop: "showDownload", action: "show-download", level: 3, init: "always" },
-  { prop: "showPrint", action: "show-print", level: 3, init: "always" },
+  // get: contentProtection.blockDownload / blockPrint hide the button too,
+  // whatever showDownload / showPrint say; neither input can show a button
+  // the other one hides.
+  { prop: "showDownload", action: "show-download", level: 3, init: "always", get: (c) => c.showDownload && c.contentProtection?.blockDownload !== true },
+  { prop: "showPrint", action: "show-print", level: 3, init: "always", get: (c) => c.showPrint && c.contentProtection?.blockPrint !== true },
   { prop: "showFullScreen", action: "show-fullscreen", level: 3, init: "always" },
   { prop: "showFind", action: "show-find", level: 3, init: "always" },
   { prop: "showViewBookmark", action: "show-bookmark", level: 3, init: "always" },
@@ -225,7 +228,6 @@ const PROPERTY_REGISTRY: ReadonlyArray<PropertyRegistration> = [
     action: "set-custom-css",
     level: 1,
     init: "truthy",
-    payload: (v, c) => (c.cspNonce ? { css: v, nonce: c.cspNonce } : v),
   },
 
   // Misc configuration. downloadFileName is level 5 because PDF.js overwrites
@@ -246,7 +248,9 @@ const PROPERTY_REGISTRY: ReadonlyArray<PropertyRegistration> = [
     get: (c) => c.downloadFileName || (c as any).fetchedFileName,
   },
   { prop: "urlValidation", action: "set-url-validation", level: 3, init: false },
-  { prop: "diagnosticLogs", action: "set-diagnostic-logs", level: 3, init: false },
+  // 'true': the wrapper starts every page load with logging off, so the
+  // snapshot of each load (refresh(), a new pdfSrc) switches it on again
+  { prop: "diagnosticLogs", action: "set-diagnostic-logs", level: 3, init: "true" },
   { prop: "highlightEditorColors", action: "set-highlight-editor-colors", level: 3, init: "nonempty" },
   // The hook object stays host-side; the wrapper only needs the on/off bit
   { prop: "signatureStorage", action: "set-signature-storage", level: 3, init: "truthy", payload: (v) => !!v },
@@ -364,6 +368,118 @@ const DEPRECATED_INPUT_ALIASES: Record<string, string> = {
 // "" for a bare attribute.
 function isTrueInput(value: unknown): boolean {
   return value === true || value === "true" || value === "";
+}
+
+// How a string pdfSrc is read. One rule, measured against a server that
+// records the request line it receives (same origin, another origin, and
+// with httpHeaders):
+//
+//   The string is a URL and is requested exactly as written, the way
+//   fetch(), <a href> and <img src> request it. "+" stays "+", "%20" stays
+//   "%20", "%26" inside a query value stays "%26", "&" separates query
+//   parameters, and the first "#" starts a fragment (#page=2) that goes to
+//   the viewer and not to the server.
+//
+// One exception, for code written against 20.0.1 and earlier. There the
+// string was pasted into the viewer URL, so a URL with a query string only
+// worked when it was passed through encodeURIComponent() first. A string
+// that is entirely the output of encodeURIComponent() - nothing but
+// unreserved characters and %XX escapes, with an escaped ":", "/" or "?"
+// among them - is decoded once and then treated like any other. A URL
+// written by hand has one of those three unescaped, or has none of them at
+// all ("report%20final.pdf"), so it is left alone. The one string this
+// misreads is a bare file name that carries such an escape itself
+// ("docs%2Fa.pdf" for a file whose name contains an escaped slash): write
+// "./docs%2Fa.pdf" to keep it literal.
+//
+// Up to 26.7.0 the viewer decoded a same-origin string once more than
+// written (its URLSearchParams also turned "+" into a space and cut the
+// value at "&"), while the download path (httpHeaders, another origin)
+// requested it as written. Both now ask the server for the same URL.
+const ENCODED_URI_COMPONENT = /^(?:[A-Za-z0-9\-_.!~*'()]|%[0-9A-Fa-f]{2})+$/;
+const ESCAPED_URL_DELIMITER = /%(?:2F|3A|3F)/i;
+
+// (Exported for unit tests; not part of the public package API.)
+export function readStringSrc(src: string): string {
+  if (ENCODED_URI_COMPONENT.test(src) && ESCAPED_URL_DELIMITER.test(src)) {
+    try {
+      return decodeURIComponent(src);
+    } catch {
+      return src; // not valid UTF-8 escapes: a URL after all
+    }
+  }
+  return src;
+}
+
+// The value of the viewer's `file` parameter for a URL. PDF.js reads that
+// parameter with URLSearchParams, which decodes it once, so the URL is
+// encoded once: the viewer then holds it as written. A fragment stays
+// outside, at the end of the viewer URL, where PDF.js reads #page=2 and
+// #search=... from.
+// (Exported for unit tests; not part of the public package API.)
+export function fileParamFor(url: string): string {
+  const hashAt = url.indexOf("#");
+  return hashAt < 0
+    ? encodeURIComponent(url)
+    : encodeURIComponent(url.slice(0, hashAt)) + url.slice(hashAt);
+}
+
+function isDataUrl(src: string): boolean {
+  return /^\s*data:/i.test(src.slice(0, 16));
+}
+
+// The bytes of a data: URL (RFC 2397: data:[<type>][;base64],<data>) as a
+// Blob, decoded here instead of fetch()ed: no request is made, so a
+// Content-Security-Policy without "connect-src data:" does not get in the
+// way, and nothing as long as the document has to fit in a URL the browser
+// sends to a server. base64 is decoded in slices - atob() on a 100 MB string
+// in one go needs the same again as a binary string. A payload that does not
+// decode is handed over as it is, and the viewer reports an invalid PDF.
+// (Exported for unit tests; not part of the public package API.)
+export function dataUrlToBlob(dataUrl: string): Blob {
+  const comma = dataUrl.indexOf(",");
+  const header = comma < 0 ? "" : dataUrl.slice(dataUrl.indexOf(":") + 1, comma);
+  let payload = comma < 0 ? "" : dataUrl.slice(comma + 1);
+  let parts: BlobPart[] = [];
+  try {
+    if (/;\s*base64\s*$/i.test(header)) {
+      // Legal inside a data URL: %XX escapes (%2B for "+", %3D for "=") and
+      // white space. "+" is base64 here, never a space.
+      if (payload.includes("%")) {
+        payload = decodeURIComponent(payload);
+      }
+      if (/\s/.test(payload)) {
+        payload = payload.replace(/\s+/g, "");
+      }
+      // A multiple of 4 characters, so every slice is valid base64 by itself
+      const SLICE = 4 * 256 * 1024;
+      for (let at = 0; at < payload.length; at += SLICE) {
+        const binary = atob(payload.slice(at, at + SLICE));
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) {
+          bytes[i] = binary.charCodeAt(i);
+        }
+        parts.push(bytes);
+      }
+    } else {
+      // Percent-encoded bytes
+      const bytes = new Uint8Array(payload.length);
+      let length = 0;
+      for (let i = 0; i < payload.length; i++) {
+        const hex = payload.charCodeAt(i) === 37 ? payload.slice(i + 1, i + 3) : "";
+        if (/^[0-9a-f]{2}$/i.test(hex)) {
+          bytes[length++] = parseInt(hex, 16);
+          i += 2;
+        } else {
+          bytes[length++] = payload.charCodeAt(i) & 0xff;
+        }
+      }
+      parts.push(bytes.subarray(0, length));
+    }
+  } catch {
+    parts = [dataUrl];
+  }
+  return new Blob(parts, { type: "application/pdf" });
 }
 
 // Auto-actions are read at the next document load; changing them mid-session
@@ -984,7 +1100,9 @@ export class PdfJsViewerComponent
 
   // Opt-in PDF.js signature editor (draw / type / upload image). Saved as
   // stamp-style annotations - an eSign convenience, NOT cryptographic signing.
-  // Init-time option: changing it after load requires a reload.
+  // Init-time option: PDF.js reads it once, when the viewer starts. Changing
+  // it after load reloads the viewer by itself (the document opens again and
+  // unsaved annotation edits are lost).
   @Input() public enableSignatureEditor: boolean = false;
 
   // Host-side persistence for the signature editor's saved signatures.
@@ -995,22 +1113,23 @@ export class PdfJsViewerComponent
 
   // Re-render page CONTENT with custom colors (true dark mode for pages, not
   // just viewer chrome). Example: { background: '#1e1e1e', foreground: '#e8e8e8' }.
-  // Init-time option: changing it after load requires a reload.
+  // Init-time option: changing it after load reloads the viewer by itself.
   @Input() public pageColors?: { background: string; foreground: string } | null;
 
   // Raw allowlisted PDF.js AppOptions passthrough for init-time options
   // (e.g. { printResolution: 300, sidebarViewOnLoad: 1, enableComment: true }).
   // Keys outside the wrapper's allowlist are ignored with a console warning.
-  // Init-time: changing it after load requires a reload.
+  // Init-time: changing it after load reloads the viewer by itself.
   @Input() public pdfJsOptions?: Record<string, string | number | boolean>;
 
   // Opt-in PDF.js comment editor: threaded comment popups on highlights with
-  // edit/delete and undo/redo. Init-time option: changing requires a reload.
+  // edit/delete and undo/redo. Init-time option: changing it after load
+  // reloads the viewer by itself.
   @Input() public enableCommentEditor: boolean = false;
 
   // Opt-in in-viewer page organization: drag-drop reorder, delete, cut/copy/
   // paste, extract and merge pages from the sidebar's views manager.
-  // Init-time option: changing requires a reload.
+  // Init-time option: changing it after load reloads the viewer by itself.
   @Input() public enablePageEditing: boolean = false;
 
   // Show/hide the entire viewer toolbar (pair with customToolbarTpl to ship a
@@ -1116,6 +1235,18 @@ export class PdfJsViewerComponent
   // AcroForm field values, two-way bindable: [(formData)]. Setting writes the
   // fields into the viewer; user edits in the viewer emit formDataChange.
   @Input() public set formData(value: FormDataMap) {
+    // [(formData)]: what formDataChange just reported comes straight back
+    // through the binding. The viewer already holds those values; sending
+    // them again would rewrite every field while the user is still typing
+    // (and put back an older text over newer keystrokes).
+    if (
+      value &&
+      this.formDataFromViewer &&
+      shallowEquals(value, this.formDataFromViewer)
+    ) {
+      this._formData = value;
+      return;
+    }
     this._formData = value ?? {};
     this.dispatchAction("set-form-data", this._formData, "property-change");
   }
@@ -1125,41 +1256,49 @@ export class PdfJsViewerComponent
   }
 
   private _formData: FormDataMap = {};
+  // The field values the viewer last reported for the document it shows
+  private formDataFromViewer?: FormDataMap;
+  // Set by the first loadPdf() that has a source (see there)
+  private firstLoadStarted = false;
   @Output() formDataChange: EventEmitter<FormDataMap> = new EventEmitter();
 
   // Client-side content protection (deterrence, not DRM): block print/save
   // shortcuts, disable text selection, render a per-page watermark.
+  //
+  // The setter sends a change to a running viewer. Every (re)load gets the
+  // current value again with the configuration snapshot (see
+  // queueAllConfigurations): a viewer that has just loaded is unprotected,
+  // and its print and download buttons are back.
   @Input() public set contentProtection(config: ContentProtectionConfig) {
     this._contentProtection = config ?? {};
     this.dispatchAction(
       "set-content-protection",
-      {
-        blockPrint: this._contentProtection.blockPrint === true,
-        blockDownload: this._contentProtection.blockDownload === true,
-        disableTextSelection:
-          this._contentProtection.disableTextSelection === true,
-      },
+      this.contentProtectionFlags(),
       "property-change"
     );
-    if (this._contentProtection.blockPrint !== undefined) {
-      this.dispatchAction(
-        "show-print",
-        !this._contentProtection.blockPrint,
-        "property-change"
-      );
-    }
-    if (this._contentProtection.blockDownload !== undefined) {
-      this.dispatchAction(
-        "show-download",
-        !this._contentProtection.blockDownload,
-        "property-change"
-      );
-    }
+    // The buttons follow both this input and showPrint / showDownload (the
+    // registry getters): blockPrint: false does not bring back a button
+    // that [showPrint]="false" hides.
+    this.dispatchRegisteredProperty("showPrint");
+    this.dispatchRegisteredProperty("showDownload");
     this.dispatchAction(
       "set-watermark",
       this._contentProtection.watermark ?? null,
       "property-change"
     );
+  }
+
+  private contentProtectionFlags(): {
+    blockPrint: boolean;
+    blockDownload: boolean;
+    disableTextSelection: boolean;
+  } {
+    return {
+      blockPrint: this._contentProtection.blockPrint === true,
+      blockDownload: this._contentProtection.blockDownload === true,
+      disableTextSelection:
+        this._contentProtection.disableTextSelection === true,
+    };
   }
 
   public get contentProtection(): ContentProtectionConfig {
@@ -1280,7 +1419,11 @@ export class PdfJsViewerComponent
   @Input() public textColor?: string;
   @Input() public borderRadius?: string;
   @Input() public customCSS?: string;
-  @Input() public cspNonce?: string; // Ignored since 26.5.0: customCSS uses a constructable stylesheet
+  // Ignored since 26.5.0: customCSS is applied through a constructable
+  // stylesheet, which a Content-Security-Policy does not restrict. The input
+  // is kept so existing templates compile; its value is no longer sent to
+  // the viewer.
+  @Input() public cspNonce?: string;
   @Input() public iframeTitle?: string;
   // #endregion
 
@@ -1428,6 +1571,7 @@ export class PdfJsViewerComponent
       this.borderRadius = config.borderRadius;
     if (config.customCSS !== undefined) this.customCSS = config.customCSS;
     if (config.cspNonce !== undefined) this.cspNonce = config.cspNonce;
+    if (config.iframeTitle !== undefined) this.iframeTitle = config.iframeTitle;
   }
 
   @Input() public set groupVisibility(config: GroupVisibilityConfig) {
@@ -1481,69 +1625,111 @@ export class PdfJsViewerComponent
   // #endregion
 
   // #region Deprecated Properties (Simplified)
+  // Each alias forwards to the input that replaced it, in both directions:
+  // writing sets that input (with a one-time console warning), reading
+  // returns its current value, as 20.0.1 did. Reading does not warn.
   /** @deprecated Use `downloadOnLoad` instead. This property will be removed in a future version. */
   @Input() public set startDownload(value: boolean) {
     this.setDeprecatedProperty("startDownload", "downloadOnLoad", value);
+  }
+  public get startDownload(): boolean {
+    return this.downloadOnLoad;
   }
 
   /** @deprecated Use `printOnLoad` instead. This property will be removed in a future version. */
   @Input() public set startPrint(value: boolean) {
     this.setDeprecatedProperty("startPrint", "printOnLoad", value);
   }
+  public get startPrint(): boolean {
+    return this.printOnLoad;
+  }
 
   /** @deprecated Use `showOpenFile` instead. This property will be removed in a future version. */
   @Input() public set openFile(value: boolean) {
     this.setDeprecatedProperty("openFile", "showOpenFile", value);
+  }
+  public get openFile(): boolean {
+    return this.showOpenFile;
   }
 
   /** @deprecated Use `showDownload` instead. This property will be removed in a future version. */
   @Input() public set download(value: boolean) {
     this.setDeprecatedProperty("download", "showDownload", value);
   }
+  public get download(): boolean {
+    return this.showDownload;
+  }
 
   /** @deprecated Use `showPrint` instead. This property will be removed in a future version. */
   @Input() public set print(value: boolean) {
     this.setDeprecatedProperty("print", "showPrint", value);
+  }
+  public get print(): boolean {
+    return this.showPrint;
   }
 
   /** @deprecated Use `showFullScreen` instead. This property will be removed in a future version. */
   @Input() public set fullScreen(value: boolean) {
     this.setDeprecatedProperty("fullScreen", "showFullScreen", value);
   }
+  public get fullScreen(): boolean {
+    return this.showFullScreen;
+  }
 
   /** @deprecated Use `showFind` instead. This property will be removed in a future version. */
   @Input() public set find(value: boolean) {
     this.setDeprecatedProperty("find", "showFind", value);
+  }
+  public get find(): boolean {
+    return this.showFind;
   }
 
   /** @deprecated Use `showViewBookmark` instead. This property will be removed in a future version. */
   @Input() public set viewBookmark(value: boolean) {
     this.setDeprecatedProperty("viewBookmark", "showViewBookmark", value);
   }
+  public get viewBookmark(): boolean {
+    return this.showViewBookmark;
+  }
 
   /** @deprecated Use `showLastPageOnLoad` instead. This property will be removed in a future version. */
   @Input() public set lastPage(value: boolean) {
     this.setDeprecatedProperty("lastPage", "showLastPageOnLoad", value);
+  }
+  public get lastPage(): boolean {
+    return this.showLastPageOnLoad;
   }
 
   /** @deprecated Use `namedDest` instead. This property will be removed in a future version. */
   @Input() public set nameddest(value: string) {
     this.setDeprecatedProperty("nameddest", "namedDest", value);
   }
+  public get nameddest(): string {
+    return this.namedDest;
+  }
 
   /** @deprecated Use `pageMode` instead. This property will be removed in a future version. */
   @Input() public set pagemode(value: string) {
     this.setDeprecatedProperty("pagemode", "pageMode", value);
+  }
+  public get pagemode(): string {
+    return this.pageMode;
   }
 
   /** @deprecated Use `rotateCW` instead. This property will be removed in a future version. */
   @Input() public set rotatecw(value: boolean | string) {
     this.setDeprecatedProperty("rotatecw", "rotateCW", value);
   }
+  public get rotatecw(): boolean {
+    return this.rotateCW;
+  }
 
   /** @deprecated Use `rotateCCW` instead. This property will be removed in a future version. */
   @Input() public set rotateccw(value: boolean | string) {
     this.setDeprecatedProperty("rotateccw", "rotateCCW", value);
+  }
+  public get rotateccw(): boolean {
+    return this.rotateCCW;
   }
   // #endregion
 
@@ -2423,6 +2609,7 @@ export class PdfJsViewerComponent
     // events from our own set-form-data also land here - the equality check
     // suppresses the echo.
     if (property === "formData") {
+      this.formDataFromViewer = value ?? {};
       if (!shallowEquals(value, this._formData)) {
         this._formData = value ?? {};
         this.formDataChange.emit(this._formData);
@@ -2604,7 +2791,8 @@ export class PdfJsViewerComponent
       }
 
       // Init-time PDF.js options ride the viewer URL and are read before the
-      // postMessage channel exists - a change requires reloading the viewer
+      // postMessage channel exists - a change reloads the viewer (the
+      // refresh() below)
       if (
         propertyName === "pdfJsOptions" ||
         propertyName === "enableSignatureEditor" ||
@@ -2642,7 +2830,13 @@ export class PdfJsViewerComponent
         continue;
       }
 
-      this.dispatchRegisteredProperty(propertyName, change.currentValue);
+      // An entry with a getter is sent as the getter computes it (showPrint
+      // under blockPrint, showToolbar under chromeless), not as the bound
+      // value: [showPrint]="true" must not show a blocked print button.
+      this.dispatchRegisteredProperty(
+        propertyName,
+        REGISTRY_BY_PROP[propertyName]?.get ? undefined : change.currentValue,
+      );
     }
 
     if (needsRefresh) {
@@ -2896,6 +3090,23 @@ export class PdfJsViewerComponent
           entry.payload ? entry.payload(value, this) : value,
         );
       }
+    }
+
+    // Content protection is one input and several wrapper actions, so it has
+    // no registry entry of its own. It belongs to every load all the same:
+    // the viewer page starts unprotected each time it is loaded. (The print
+    // and download buttons are the showPrint / showDownload entries above.)
+    if (Object.keys(this._contentProtection).length > 0) {
+      add(
+        this.getRequiredReadinessLevel("set-content-protection"),
+        "set-content-protection",
+        this.contentProtectionFlags(),
+      );
+      add(
+        this.getRequiredReadinessLevel("set-watermark"),
+        "set-watermark",
+        this._contentProtection.watermark ?? null,
+      );
     }
 
     for (const action of ENABLE_EVENT_ACTIONS) {
@@ -3424,6 +3635,8 @@ export class PdfJsViewerComponent
     // including when this load does not download anything itself
     const loadToken = ++this.fetchLoadToken;
     this.fetchedFileName = undefined;
+    // A newly loaded document has its own field values
+    this.formDataFromViewer = undefined;
 
     // ...and the watch on the previous load, and what was learned from it
     this.cancelViewerStartWatch();
@@ -3459,6 +3672,23 @@ export class PdfJsViewerComponent
       this.startExternalMonitor();
     }
 
+    // [(formData)] bound before there was a document to load: its
+    // set-form-data was queued for "the document" and went with the queue
+    // when pdfSrc arrived (a new source empties the queue), or was never
+    // queued because the external window was not open yet. For the first
+    // document only, queue the values again. A later document keeps its own
+    // values until the app or the user changes the binding: it may be
+    // another person's form.
+    if (!this.firstLoadStarted) {
+      this.firstLoadStarted = true;
+      if (
+        Object.keys(this._formData).length > 0 &&
+        !this.actionQueueManager.hasQueuedAction("set-form-data")
+      ) {
+        this.dispatchAction("set-form-data", this._formData, "initial-load");
+      }
+    }
+
     // Component-side fetch path: the component downloads the document and
     // feeds the viewer a local (same-origin) blob URL instead. Two cases:
     //  - httpHeaders / withCredentials: the viewer iframe cannot attach
@@ -3472,10 +3702,15 @@ export class PdfJsViewerComponent
     // Applies to external-window mode too: the pop-up is same-origin with the
     // page and reads the blob URL this page created.
     if (typeof this._src === "string") {
-      const crossOrigin = this.isCrossOriginSrc(this._src);
-      if (this.httpHeaders || this.withCredentials || crossOrigin) {
-        void this.fetchPdfAsBlob(this._src, loadToken, crossOrigin);
-        return;
+      const src = readStringSrc(this._src);
+      // A data: URL is the document itself: nothing to download, with or
+      // without headers (createFileUrl decodes it)
+      if (!isDataUrl(src)) {
+        const crossOrigin = this.isCrossOriginSrc(src);
+        if (this.httpHeaders || this.withCredentials || crossOrigin) {
+          void this.fetchPdfAsBlob(src, loadToken, crossOrigin);
+          return;
+        }
       }
     }
 
@@ -3486,9 +3721,10 @@ export class PdfJsViewerComponent
 
   // True for a string source the viewer would refuse for its origin: a URL
   // that, resolved against the app's base URL (the way fetch() resolves it),
-  // lands on a different origin than this page. blob: and data: URLs and
-  // everything same-origin keep going to the viewer directly. The origins are
-  // computed the way PDF.js computes them for its own check.
+  // lands on a different origin than this page. blob: URLs and everything
+  // same-origin keep going to the viewer directly (a data: URL never gets
+  // here: loadPdf turns it into a Blob). The origins are computed the way
+  // PDF.js computes them for its own check.
   private isCrossOriginSrc(src: string): boolean {
     if (!this.isBrowser) {
       return false;
@@ -3746,7 +3982,18 @@ export class PdfJsViewerComponent
       this.releaseUrl = () => URL.revokeObjectURL(url);
       return encodeURIComponent(url);
     } else {
-      return this.resolveRelativeSrc(this._src);
+      const src = readStringSrc(this._src);
+      if (isDataUrl(src)) {
+        // R1: stock PDF.js refuses a data: URL in its file parameter (its
+        // origin is not the viewer's). Hand it over as a Blob instead, with
+        // a #page=2 style fragment kept for the viewer.
+        const hashAt = src.indexOf("#");
+        const blob = dataUrlToBlob(hashAt < 0 ? src : src.slice(0, hashAt));
+        const url = URL.createObjectURL(blob);
+        this.releaseUrl = () => URL.revokeObjectURL(url);
+        return encodeURIComponent(url) + (hashAt < 0 ? "" : src.slice(hashAt));
+      }
+      return fileParamFor(this.resolveRelativeSrc(src));
     }
   }
 
@@ -3954,6 +4201,7 @@ export class PdfJsViewerComponent
       this.contentProtection = this._contentProtection;
     }
     if (Object.keys(this._formData).length > 0) {
+      this.formDataFromViewer = undefined; // the new viewer holds none of it
       this.formData = this._formData;
     }
 

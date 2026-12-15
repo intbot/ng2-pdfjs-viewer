@@ -142,6 +142,29 @@ describe("ActionQueueManager", () => {
     expect(mgr.getActionStatus("a104")).toBe("completed");
   });
 
+  it("reports 'executing' while an action is with the viewer, then its result", async () => {
+    const mgr = new ActionQueueManager();
+    let answer!: (value: unknown) => void;
+    mgr.setPostMessageExecutor(() => new Promise((resolve) => { answer = resolve; }));
+
+    mgr.queueAction(makeAction({ id: "waiting" }), 5);
+    expect(mgr.getActionStatus("waiting")).toBe("pending");
+
+    const running = mgr.executeAction(makeAction({ id: "search-1", action: "search" }));
+    expect(mgr.getActionStatus("search-1")).toBe("executing");
+    answer({ success: true });
+    await running;
+    expect(mgr.getActionStatus("search-1")).toBe("completed");
+
+    // a failed one is no longer executing either
+    mgr.setPostMessageExecutor(async () => { throw new Error("no"); });
+    const failing = mgr.executeAction(makeAction({ id: "save-1" }));
+    expect(mgr.getActionStatus("save-1")).toBe("executing");
+    await failing;
+    expect(mgr.getActionStatus("save-1")).toBe("failed");
+    expect(mgr.getActionStatus("never-sent")).toBe("not-found");
+  });
+
   it("reset clears document-loaded state and readiness", () => {
     const mgr = new ActionQueueManager();
     mgr.updateReadiness(5);

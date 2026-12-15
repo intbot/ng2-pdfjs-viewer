@@ -550,7 +550,7 @@ describe("external window: noopener and blocked pop-ups", () => {
     expect(open).toHaveBeenCalledTimes(1);
     const [url, target, features] = open.mock.calls[0] as string[];
     expect(url).toContain("assets/pdfjs/web/viewer.html");
-    expect(url).toContain("file=/assets/a.pdf");
+    expect(url).toContain("file=%2Fassets%2Fa.pdf");
     expect(target).toBe("contract");
     expect(features).toBe("width=900,noopener");
     expect(warn).toHaveBeenCalledTimes(1);

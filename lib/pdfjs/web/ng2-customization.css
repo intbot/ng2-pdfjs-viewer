@@ -131,8 +131,12 @@ body #outerContainer.sidebar-right.viewsManagerOpen #loadingBar {
    CONTENT PROTECTION
    =================================================================== */
 
-/* Text selection disabled (content-protection option) */
-#viewerContainer.ng2-no-text-select .textLayer {
+/* Text selection disabled (content-protection option). The spans are named
+   as well as the layer: PDF.js sets user-select: text on them itself, and
+   user-select is not inherited, so the rule on the layer alone left every
+   line of text selectable. */
+#viewerContainer.ng2-no-text-select .textLayer,
+#viewerContainer.ng2-no-text-select .textLayer :is(span, br) {
   user-select: none !important;
   -webkit-user-select: none !important;
 }

@@ -9,6 +9,8 @@ export class ActionQueueManager {
   private actionQueue: Array<{ action: ViewerAction; readinessLevel: number }> =
     [];
   private executedActions: Map<string, ActionExecutionResult> = new Map();
+  // Ids of actions sent to the viewer whose answer has not come back yet
+  private executingActions: Set<string> = new Set();
   public isDocumentLoaded = false;
   private postMessageReadiness = 0;
   private diagnosticLogs = false;
@@ -28,6 +30,11 @@ export class ActionQueueManager {
 
   queueAction(action: ViewerAction, readinessLevel: number): void {
     this.actionQueue.push({ action, readinessLevel });
+  }
+
+  // Whether an action of this name is still waiting for the viewer
+  hasQueuedAction(action: string): boolean {
+    return this.actionQueue.some((item) => item.action.action === action);
   }
 
   onDocumentLoaded(): void {
@@ -59,6 +66,7 @@ export class ActionQueueManager {
       timestamp: Date.now(),
     };
 
+    this.executingActions.add(action.id);
     try {
       const response = await this.executeActionViaPostMessage(action);
       result.success = true;
@@ -82,6 +90,8 @@ export class ActionQueueManager {
       } else {
         action.resolver?.(result);
       }
+    } finally {
+      this.executingActions.delete(action.id);
     }
 
     this.recordResult(action.id, result);
@@ -117,9 +127,16 @@ export class ActionQueueManager {
     this.postMessageExecutor = executor;
   }
 
+  // 'pending': queued until the viewer is ready for it. 'executing': sent,
+  // answer not back yet (a search, a save, anything that waits on the
+  // viewer). 'completed' / 'failed': the recorded result. 'not-found': an
+  // unknown id, or a result that has aged out of the last 100.
   getActionStatus(
     actionId: string,
   ): "pending" | "executing" | "completed" | "failed" | "not-found" {
+    if (this.executingActions.has(actionId)) {
+      return "executing";
+    }
     const result = this.executedActions.get(actionId);
     if (!result) {
       const inQueue = this.actionQueue.some(
@@ -163,6 +180,7 @@ export class ActionQueueManager {
     }
     this.actionQueue = [];
     this.executedActions.clear();
+    this.executingActions.clear();
   }
 
   // Full reset for a new document load (pdfSrc change / refresh)
