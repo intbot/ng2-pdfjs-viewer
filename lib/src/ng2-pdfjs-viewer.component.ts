@@ -155,8 +155,10 @@ const PROPERTY_REGISTRY: ReadonlyArray<PropertyRegistration> = [
   { prop: "page", action: "set-page", level: 5, init: "truthy", get: (c) => (c as any)._page },
   { prop: "rotation", action: "set-rotation", level: 5, init: false },
   { prop: "namedDest", action: "go-to-named-dest", level: 5, init: "nonempty" },
-  { prop: "rotateCW", action: "trigger-rotate-cw", level: 5, init: "true" },
-  { prop: "rotateCCW", action: "trigger-rotate-ccw", level: 5, init: "true" },
+  // payload: a runtime change arrives as the raw bound value ("true" from an
+  // old template); the wrapper only acts on boolean true.
+  { prop: "rotateCW", action: "trigger-rotate-cw", level: 5, init: "true", payload: (v) => isTrueInput(v) },
+  { prop: "rotateCCW", action: "trigger-rotate-ccw", level: 5, init: "true", payload: (v) => isTrueInput(v) },
 
   // Theme & visual customization (DOM-only, applies as soon as viewer loads)
   { prop: "theme", action: "set-theme", level: 1, init: "always", payload: (v) => v || "auto" },
@@ -182,7 +184,16 @@ const PROPERTY_REGISTRY: ReadonlyArray<PropertyRegistration> = [
   // component's 'blank' default must reach the viewer on every load.
   { prop: "externalLinkTarget", action: "set-external-link-target", level: 3, init: "always" },
   { prop: "rememberLastView", action: "set-remember-last-view", level: 3, init: "defined" },
-  { prop: "downloadFileName", action: "set-download-filename", level: 5, init: "truthy" },
+  // get: without a downloadFileName, a document the component downloaded
+  // itself takes its name from the original URL (the viewer only sees a blob
+  // URL and would call it document.pdf).
+  {
+    prop: "downloadFileName",
+    action: "set-download-filename",
+    level: 5,
+    init: "truthy",
+    get: (c) => c.downloadFileName || (c as any).fetchedFileName,
+  },
   { prop: "urlValidation", action: "set-url-validation", level: 3, init: false },
   { prop: "diagnosticLogs", action: "set-diagnostic-logs", level: 3, init: false },
   { prop: "highlightEditorColors", action: "set-highlight-editor-colors", level: 3, init: "nonempty" },
@@ -285,7 +296,24 @@ const DEPRECATED_INPUT_ALIASES: Record<string, string> = {
   pagemode: "pageMode",
   rotatecw: "rotateCW",
   rotateccw: "rotateCCW",
+  openFile: "showOpenFile",
+  download: "showDownload",
+  print: "showPrint",
+  find: "showFind",
+  fullScreen: "showFullScreen",
+  viewBookmark: "showViewBookmark",
+  // These three are read at the next document load, like the inputs they
+  // forward to (DOCUMENT_LOAD_PROPS)
+  startDownload: "downloadOnLoad",
+  startPrint: "printOnLoad",
+  lastPage: "showLastPageOnLoad",
 };
+
+// True for boolean true and for what a static attribute delivers: "true", or
+// "" for a bare attribute.
+function isTrueInput(value: unknown): boolean {
+  return value === true || value === "true" || value === "";
+}
 
 // Auto-actions are read at the next document load; changing them mid-session
 // dispatches nothing
@@ -653,6 +681,7 @@ export function shallowEquals(a: any, b: any): boolean {
         [hidden]="externalWindow || (!externalWindow && !pdfSrc)"
         sandbox="allow-forms allow-scripts allow-same-origin allow-modals allow-downloads allow-popups allow-popups-to-escape-sandbox"
         [class]="getIframeClasses()"
+        [style.border]="iframeBorderCss"
         #iframe
         width="100%"
         height="100%"
@@ -1029,6 +1058,9 @@ export class PdfJsViewerComponent
   // Monotonic token, bumped by every load, so a pdfSrc change (or a destroy)
   // mid-fetch abandons the stale download
   private fetchLoadToken = 0;
+  // File name taken from the URL of a document the component downloaded
+  // itself; used as the download name when downloadFileName is not set
+  private fetchedFileName?: string;
 
   // AcroForm field values, two-way bindable: [(formData)]. Setting writes the
   // fields into the viewer; user edits in the viewer emit formDataChange.
@@ -1146,8 +1178,25 @@ export class PdfJsViewerComponent
   // #region Auto-Action Properties
   @Input() public downloadOnLoad: boolean = false;
   @Input() public printOnLoad: boolean = false;
-  @Input() public rotateCW: boolean = false;
-  @Input() public rotateCCW: boolean = false;
+  // rotateCW / rotateCCW (and the rotatecw / rotateccw aliases) also take the
+  // strings a static attribute delivers: rotatecw="true" and a bare rotatecw.
+  @Input()
+  public set rotateCW(value: boolean | string) {
+    this._rotateCW = isTrueInput(value);
+  }
+  public get rotateCW(): boolean {
+    return this._rotateCW;
+  }
+  private _rotateCW = false;
+
+  @Input()
+  public set rotateCCW(value: boolean | string) {
+    this._rotateCCW = isTrueInput(value);
+  }
+  public get rotateCCW(): boolean {
+    return this._rotateCCW;
+  }
+  private _rotateCCW = false;
   @Input() public showLastPageOnLoad: boolean = false;
   // #endregion
 
@@ -1238,7 +1287,7 @@ export class PdfJsViewerComponent
 
   // Helper method to get iframe CSS classes (no per-CD-cycle allocation)
   public getIframeClasses(): string {
-    return this.iframeBorder && this.iframeBorder !== "0" && this.iframeBorder !== 0
+    return this.iframeHasDefaultBorder
       ? "ng2-pdfjs-viewer-iframe has-border"
       : "ng2-pdfjs-viewer-iframe";
   }
@@ -1437,12 +1486,12 @@ export class PdfJsViewerComponent
   }
 
   /** @deprecated Use `rotateCW` instead. This property will be removed in a future version. */
-  @Input() public set rotatecw(value: boolean) {
+  @Input() public set rotatecw(value: boolean | string) {
     this.setDeprecatedProperty("rotatecw", "rotateCW", value);
   }
 
   /** @deprecated Use `rotateCCW` instead. This property will be removed in a future version. */
-  @Input() public set rotateccw(value: boolean) {
+  @Input() public set rotateccw(value: boolean | string) {
     this.setDeprecatedProperty("rotateccw", "rotateCCW", value);
   }
   // #endregion
@@ -1457,7 +1506,51 @@ export class PdfJsViewerComponent
   // #endregion
 
   // #region iframe Properties
-  @Input() public iframeBorder: string | number = "0";
+  /**
+   * Border of the viewer iframe.
+   *
+   * - `0`, `"0"`, `false`, `"false"`, `"none"`, `""`, `null`, `undefined`: no
+   *   border (the default).
+   * - `true`, `1`, `"1"`, `"true"`: the default border, `1px solid #ccc`.
+   * - any other string: used as the CSS `border` value, for example
+   *   `"2px solid #1976d2"`.
+   *
+   * Other numbers, and strings that are not a valid CSS border, get the
+   * default border, as every non-zero value did before 26.8.0. The value is
+   * applied through a style binding, so it works under a Content-Security-Policy
+   * that forbids inline style attributes.
+   */
+  @Input()
+  public set iframeBorder(value: string | number | boolean | null | undefined) {
+    this._iframeBorder = value as string | number;
+    this.iframeBorderCss = null;
+    this.iframeHasDefaultBorder = false;
+    const text =
+      typeof value === "string" ? value.trim() : value == null ? "" : String(value);
+    const lower = text.toLowerCase();
+    if (lower === "" || lower === "0" || lower === "false" || lower === "none") {
+      return; // no border
+    }
+    if (
+      typeof value === "string" &&
+      lower !== "true" &&
+      !/^[\d.]+$/.test(lower) &&
+      (typeof CSS === "undefined" ||
+        typeof CSS.supports !== "function" ||
+        CSS.supports("border", text))
+    ) {
+      this.iframeBorderCss = text;
+      return;
+    }
+    this.iframeHasDefaultBorder = true;
+  }
+  public get iframeBorder(): string | number {
+    return this._iframeBorder;
+  }
+  private _iframeBorder: string | number = "0";
+  private iframeHasDefaultBorder = false;
+  // Bound to [style.border] on the iframe; null leaves the stylesheet's border
+  public iframeBorderCss: string | null = null;
   // #endregion
 
   // #region Private Properties
@@ -1510,21 +1603,47 @@ export class PdfJsViewerComponent
   @Output() scrollChange = new EventEmitter<string>();
   @Output() spreadChange = new EventEmitter<string>();
   @Output() pageModeChange = new EventEmitter<string>();
+  // The [(page)] half of the page input: emits the 1-based page number
+  // whenever the viewer's page changes, together with onPageChange.
+  @Output() pageChange = new EventEmitter<number>();
 
   /**
-   * Two-way binding for zoom level
-   * Supports: auto, page-fit, page-width, page-actual, percentage values (e.g., "150%")
+   * Two-way binding for zoom level.
+   *
+   * Accepts:
+   * - a named value: `auto`, `page-fit`, `page-width`, `page-actual`, `page-height`
+   * - a scale factor, as a string or a number: `"1.5"` or `1.5` is 150%
+   * - a percentage with a percent sign: `"150%"`
+   * - a bare number above 25, read as a percentage: `"150"` or `150` is 150%,
+   *   as it was up to 20.0.1. 25 is as far as PDF.js's own zoom controls go,
+   *   so a larger number is not taken for a scale factor. Numbers up to 25
+   *   stay scale factors (`"2"` is 200%).
+   *
+   * `zoomChange` and the getter report a named value or a scale factor,
+   * never a percentage: after `zoom="150"` they give `"1.5"`.
    */
   @Input()
   get zoom(): string {
     return this._zoom;
   }
-  set zoom(value: string) {
+  set zoom(value: string | number) {
     const normalizedValue = PropertyTransformers.transformZoom.toViewer(value);
     if (this._zoom !== normalizedValue) {
       this._zoom = normalizedValue;
       this.dispatchAction("set-zoom", this._zoom, "property-change");
-      this.zoomChange.emit(this._zoom);
+      if (typeof value === "string" && value.toLowerCase() === normalizedValue) {
+        this.zoomChange.emit(this._zoom);
+      } else {
+        // A percentage or a number was rewritten (150 -> "1.5"). With
+        // [(zoom)] the write-back changes the bound value, so it waits for
+        // the change-detection pass that delivered the input to finish
+        // (a write-back inside that pass can raise NG0100 in dev mode).
+        Promise.resolve().then(() => {
+          if (this._zoom === normalizedValue) {
+            this.zoomChange.emit(normalizedValue);
+          }
+        });
+      }
     }
   }
 
@@ -1618,11 +1737,42 @@ export class PdfJsViewerComponent
     }
   }
 
+  /**
+   * The 1-based page to show. Two-way bindable: `[(page)]` follows the page
+   * the user scrolls to (`pageChange`), and a new value navigates.
+   *
+   * Writing the page the viewer is already on does nothing, so feeding
+   * `(onPageChange)` or `pageChange` back into `[page]` leaves the scroll
+   * position alone. Use `setPage()` to jump to the top of the current page.
+   * A value outside the document is ignored with a console warning.
+   */
   @Input()
   public set page(_page: number) {
     this._page = _page;
-    if (this.PDFViewerApplication && this.PDFViewerApplication.initialized) {
-      this.PDFViewerApplication.page = this._page;
+    const app = this.PDFViewerApplication;
+    if (app && app.initialized) {
+      // PDF.js only takes integers; a static page="5" arrives as a string
+      const target = typeof _page === "string" ? parseInt(_page, 10) : _page;
+      if (!Number.isInteger(target)) {
+        if (_page !== null && _page !== undefined) {
+          console.warn(`ng2-pdfjs-viewer: page "${_page}" is not a page number; ignored.`);
+        }
+        return;
+      }
+      // Already there: assigning it again would make PDF.js scroll back to
+      // the top of that page (the write-back of a two-way binding did this
+      // on every page the user scrolled into).
+      if (target === app.page) {
+        return;
+      }
+      const pagesCount = app.pagesCount;
+      if (pagesCount > 0 && (target < 1 || target > pagesCount)) {
+        console.warn(
+          `ng2-pdfjs-viewer: page ${target} is outside this document (1 to ${pagesCount}); ignored.`,
+        );
+        return;
+      }
+      app.page = target;
     } else {
       if (this.diagnosticLogs) {
         console.warn(
@@ -1754,6 +1904,9 @@ export class PdfJsViewerComponent
     if (!this.externalWindow) {
       this.loadPdf();
     }
+
+    // Notice the browser re-creating the iframe after a DOM move
+    this.iframe?.nativeElement?.addEventListener?.("load", this.onIframeLoad);
   }
 
   ngOnChanges(changes: SimpleChanges): void {
@@ -1830,7 +1983,10 @@ export class PdfJsViewerComponent
 
       // Clean up PDF.js event listeners
       this.teardownPdfJsEventBindings();
+
+      this.iframe?.nativeElement?.removeEventListener?.("load", this.onIframeLoad);
     }
+    this.destroyed = true;
 
     // Settle in-flight promises and queued actions so consumer awaits don't
     // hang forever
@@ -2430,6 +2586,7 @@ export class PdfJsViewerComponent
           pagechanging: (event: any) => {
             this._page = event.pageNumber;
             this.onPageChange.emit(event.pageNumber);
+            this.pageChange.emit(event.pageNumber);
           },
 
           rotationchanging: (event: any) => {
@@ -2623,9 +2780,14 @@ export class PdfJsViewerComponent
     return this.dispatchAction("set-page", page, "user-interaction");
   }
 
-  public setZoom(zoom: string): Promise<ActionExecutionResult> {
+  public setZoom(zoom: string | number): Promise<ActionExecutionResult> {
     // Use universal dispatcher for user interactions - now always returns Promise<ActionExecutionResult>
-    return this.dispatchAction("set-zoom", zoom, "user-interaction");
+    // Same reading as the zoom input: setZoom("150") is 150%, not 150x
+    return this.dispatchAction(
+      "set-zoom",
+      PropertyTransformers.transformZoom.toViewer(zoom),
+      "user-interaction",
+    );
   }
 
   public goToLastPage(): Promise<ActionExecutionResult> {
@@ -3066,6 +3228,7 @@ export class PdfJsViewerComponent
     // Every load supersedes a download still in flight for an earlier source,
     // including when this load does not download anything itself
     const loadToken = ++this.fetchLoadToken;
+    this.fetchedFileName = undefined;
 
     // Show spinner immediately when PDF loading starts (Issue #275).
     // markForCheck: loadPdf is reachable from the public refresh() API, where
@@ -3182,7 +3345,17 @@ export class PdfJsViewerComponent
       this.releaseUrl?.();
       const objectUrl = URL.createObjectURL(blob);
       this.releaseUrl = () => URL.revokeObjectURL(objectUrl);
-      const viewerUrl = this.buildViewerUrl(encodeURIComponent(objectUrl));
+      // The blob URL carries neither the file's name nor the fragment of the
+      // original URL: the name goes to the viewer with the configuration
+      // snapshot (see the downloadFileName registry entry), and the fragment
+      // (#page=2, #search=...) is put back where PDF.js reads it, at the end
+      // of the viewer URL.
+      this.fetchedFileName = this.fileNameFromUrl(url);
+      const hashAt = url.indexOf("#");
+      const fragment = hashAt >= 0 ? url.slice(hashAt) : "";
+      const viewerUrl = this.buildViewerUrl(
+        encodeURIComponent(objectUrl) + fragment,
+      );
       this.navigateToViewer(viewerUrl);
     } catch (error) {
       if (loadToken !== this.fetchLoadToken) {
@@ -3208,6 +3381,26 @@ export class PdfJsViewerComponent
       });
       this.renderExternalWindowError(this.currentErrorMessage);
       this.cdr.markForCheck();
+    }
+  }
+
+  // Download name for a document the component fetched: the last path
+  // segment of its URL, decoded. Only when that segment ends in .pdf or has
+  // no extension (the wrapper appends .pdf); "export.php" or "file.aspx" is
+  // not a name for a PDF, so those keep the viewer's own fallback.
+  private fileNameFromUrl(url: string): string | undefined {
+    try {
+      const segment = new URL(url, document.baseURI).pathname
+        .split("/")
+        .filter(Boolean)
+        .pop();
+      if (!segment) {
+        return undefined;
+      }
+      const name = decodeURIComponent(segment).trim();
+      return /\.pdf$/i.test(name) || !name.includes(".") ? name || undefined : undefined;
+    } catch {
+      return undefined; // unparseable URL or malformed escape
     }
   }
 
@@ -3394,6 +3587,9 @@ export class PdfJsViewerComponent
       this.viewerTab.location.href = viewerUrl;
     } else {
       this.iframe.nativeElement.contentWindow.location.replace(viewerUrl);
+      // What a re-created iframe is compared against (see onIframeLoad)
+      this.viewerWindow = this.iframe.nativeElement.contentWindow;
+      this.lastViewerUrl = viewerUrl;
     }
 
     if (this.diagnosticLogs) {
@@ -3405,6 +3601,93 @@ export class PdfJsViewerComponent
         viewerId: this.viewerId,
       });
     }
+  }
+  // #endregion
+
+  // #region Iframe re-created by a DOM move
+  // Moving the host element in the DOM (an @for list reordering, CDK
+  // drag-drop, a portal re-attaching) makes the browser discard the iframe's
+  // document and start a new one. The iframe has no src attribute - it is
+  // navigated from code - so the new document is about:blank and the viewer
+  // would stay blank. The iframe's load event then fires for a window this
+  // component never navigated; that is the signal to load the viewer again.
+  // It cannot fire for the first load (the window is the one just navigated)
+  // or loop (the reload records the new window).
+  private viewerWindow?: Window | null;
+  private lastViewerUrl?: string;
+  private iframeReloadQueued = false;
+  private destroyed = false;
+
+  private isIframeRecreated(): boolean {
+    const current = this.iframe?.nativeElement?.contentWindow;
+    return (
+      !this.externalWindow &&
+      !!this.viewerWindow &&
+      !!current &&
+      current !== this.viewerWindow
+    );
+  }
+
+  // Arrow field so ngOnDestroy can remove the listener
+  private onIframeLoad = (): void => {
+    if (this.iframeReloadQueued || !this.isIframeRecreated()) {
+      return;
+    }
+    // Chrome fires this load event synchronously inside the DOM move, which
+    // can be in the middle of a change-detection pass: reload after it. Also
+    // folds several moves in one turn into one reload.
+    this.iframeReloadQueued = true;
+    Promise.resolve().then(() => {
+      this.iframeReloadQueued = false;
+      // Re-checked: the component may be gone, or a pdfSrc change or
+      // refresh() may have navigated the new window in the meantime
+      if (!this.destroyed && this.isIframeRecreated()) {
+        this.reloadRecreatedIframe();
+      }
+    });
+  };
+
+  private reloadRecreatedIframe(): void {
+    if (!this.lastViewerUrl) {
+      return;
+    }
+    // Same reset as a pdfSrc change: the old viewer is gone, so in-flight
+    // messages and queued actions are settled and readiness starts over. The
+    // new viewer's postmessage-ready then re-applies the configuration
+    // snapshot, which carries the current page and zoom (both follow the
+    // viewer through pagechanging / scalechanging).
+    this.rejectPendingMessages("Viewer reloading");
+    this.actionQueueManager.reset();
+    this.initialConfigQueued = false;
+    this.isPostMessageReady = false;
+    this.postMessageReadiness = 0;
+    this.isLoading = true;
+    this.hasError = false;
+    this.currentErrorMessage = "";
+    this.currentErrorName = "";
+    this.documentLoadFailed = false;
+    this.documentLoaded = false;
+    this.cdr.markForCheck();
+
+    // State the snapshot does not carry, because its setters dispatch once
+    // when the input is bound: queue it again for the new viewer.
+    if (this._diagnosticLogs) {
+      this.dispatchAction("set-diagnostic-logs", true, "initial-load");
+    }
+    if (this._rotation) {
+      this.dispatchAction("set-rotation", this._rotation, "initial-load");
+    }
+    if (Object.keys(this._contentProtection).length > 0) {
+      this.contentProtection = this._contentProtection;
+    }
+    if (Object.keys(this._formData).length > 0) {
+      this.formData = this._formData;
+    }
+
+    // The same viewer URL as the load being restored: its blob URL (a Blob
+    // source, or a file the component downloaded) is still alive, so nothing
+    // is downloaded twice and the viewer comes back as it was loaded.
+    this.navigateToViewer(this.lastViewerUrl);
   }
   // #endregion
 

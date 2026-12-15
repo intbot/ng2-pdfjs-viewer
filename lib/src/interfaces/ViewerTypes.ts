@@ -266,6 +266,8 @@ export interface PresentationMode {
 
 export interface FindOperation {
   query: string;
+  // True when the query is matched as one phrase (the find bar, search()).
+  // False for a list of separate terms, which reaches `query` joined by spaces.
   phraseSearch: boolean;
   caseSensitive: boolean;
   entireWord?: boolean;
@@ -294,8 +296,27 @@ export interface DocumentMetadata {
   isCollectionPresent?: boolean;
 }
 
+// One entry of the document outline (bookmarks), as plain data
+export interface DocumentOutlineItem {
+  title: string;
+  // Named destination, or the explicit destination array stored in the PDF.
+  // Absent for entries that are an external link or a named action.
+  dest?: string | any[];
+  // 1-based page the destination points at, when it resolves to a page
+  pageNumber?: number;
+  // External link target, for entries that open a URL
+  url?: string;
+  // Named action ('NextPage', 'Print', ...), for entries that trigger one
+  action?: string;
+  bold?: boolean;
+  italic?: boolean;
+  // Child entries; empty for a leaf
+  items: DocumentOutlineItem[];
+}
+
 export interface DocumentOutline {
-  items?: any[];
+  // The outline tree; empty when the document has none
+  items?: DocumentOutlineItem[];
   hasOutline: boolean;
 }
 
@@ -317,6 +338,7 @@ export interface BookmarkClick {
   dest: string | null;
   action?: string;
   url?: string;
+  // 1-based page the bookmark points at, when its destination resolves to one
   pageNumber?: number;
   isCurrentItem: boolean;
 }

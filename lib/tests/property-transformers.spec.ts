@@ -18,6 +18,59 @@ describe("PropertyTransformers", () => {
       expect(PropertyTransformers.transformZoom.toViewer("")).toBe("auto");
     });
 
+    it("reads a bare number above PDF.js's maximum scale (25) as a percentage", () => {
+      const toViewer = PropertyTransformers.transformZoom.toViewer;
+      expect(toViewer("150")).toBe("1.5");
+      expect(toViewer("100")).toBe("1");
+      expect(toViewer("75")).toBe("0.75");
+      expect(toViewer("26")).toBe("0.26");
+      expect(toViewer(" 200 ")).toBe("2");
+      expect(toViewer("33.3")).toBe("0.333"); // no floating-point tail
+      expect(toViewer("110")).toBe("1.1");
+    });
+
+    it("keeps numbers up to the maximum as scale factors", () => {
+      const toViewer = PropertyTransformers.transformZoom.toViewer;
+      for (const scale of ["0.5", "1", "1.5", "2", "10", "11", "25", "25.0"]) {
+        expect(toViewer(scale)).toBe(scale);
+      }
+    });
+
+    it("leaves percent strings and anything unrecognized untouched", () => {
+      const toViewer = PropertyTransformers.transformZoom.toViewer;
+      for (const value of ["150%", "50 %", "bogus", "-150", "1e3", "150px"]) {
+        expect(toViewer(value)).toBe(value);
+      }
+    });
+
+    it("takes a number where a string is declared", () => {
+      const toViewer = PropertyTransformers.transformZoom.toViewer;
+      expect(toViewer(150)).toBe("1.5");
+      expect(toViewer(1.5)).toBe("1.5");
+      expect(toViewer(25)).toBe("25");
+      expect(toViewer(0)).toBe("auto");
+      expect(toViewer(undefined as any)).toBe("auto");
+      expect(toViewer(null as any)).toBe("auto");
+    });
+
+    it("normalizes page-height like the other named zooms", () => {
+      expect(PropertyTransformers.transformZoom.toViewer("Page-Height")).toBe(
+        "page-height"
+      );
+    });
+
+    it("its maximum is the bundled viewer's MAX_SCALE", async () => {
+      // If a PDF.js upgrade changes the constant, MAX_SCALE_FACTOR in
+      // PropertyTransformers.ts has to follow.
+      const { readFileSync } = await import("node:fs");
+      const { resolve } = await import("node:path");
+      const viewer = readFileSync(resolve(process.cwd(), "pdfjs/web/viewer.mjs"), "utf8");
+      const max = Number(/const MAX_SCALE = ([\d.]+);/.exec(viewer)?.[1]);
+      const toViewer = PropertyTransformers.transformZoom.toViewer;
+      expect(toViewer(String(max))).toBe(String(max));
+      expect(toViewer(String(max + 1))).toBe(String((max + 1) / 100));
+    });
+
     it("converts numeric viewer scales to strings", () => {
       expect(PropertyTransformers.transformZoom.fromViewer(1.5)).toBe("1.5");
       expect(PropertyTransformers.transformZoom.fromViewer("page-fit")).toBe(

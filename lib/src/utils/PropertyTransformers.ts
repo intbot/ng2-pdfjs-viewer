@@ -11,7 +11,15 @@ const ZOOM_NAMES: readonly string[] = [
   "page-fit",
   "page-width",
   "page-actual",
+  "page-height",
 ];
+// The largest scale PDF.js's own zoom controls reach (MAX_SCALE in the
+// bundled web/viewer.mjs; a test pins the two together). A bare number above
+// it is not a plausible scale factor, so it is read as a percentage:
+// zoom="150" means 150%, as it did up to 20.0.1. PDF.js itself does not
+// clamp a scale set from code - "150" used to give a 150x zoom.
+const MAX_SCALE_FACTOR = 25;
+const BARE_NUMBER = /^\s*(\d+\.?\d*|\.\d+)\s*$/;
 const CURSOR_MODES: readonly string[] = ["select", "hand", "zoom"];
 const SCROLL_MODES: readonly string[] = [
   "vertical",
@@ -39,11 +47,22 @@ const pick = (
 
 export class PropertyTransformers {
   static transformZoom = {
-    toViewer: (zoom: string): string => {
+    toViewer: (zoom: string | number): string => {
       if (!zoom) return "auto";
-      const v = zoom.toLowerCase();
-      // Named zooms normalize to lowercase; numeric strings pass through
-      return ZOOM_NAMES.includes(v) ? v : zoom;
+      // [zoom]="150" delivers a number where a string is declared
+      const text = typeof zoom === "string" ? zoom : String(zoom);
+      const v = text.toLowerCase();
+      // Named zooms normalize to lowercase
+      if (ZOOM_NAMES.includes(v)) return v;
+      // A bare number above PDF.js's maximum scale is a percentage ("150" ->
+      // "1.5"). Scale factors ("1.5"), "150%" and anything else pass through.
+      if (BARE_NUMBER.test(text)) {
+        const n = parseFloat(text);
+        if (n > MAX_SCALE_FACTOR) {
+          return String(Math.round(n * 100) / 10000);
+        }
+      }
+      return text;
     },
 
     fromViewer: (viewerZoom: any): string => {

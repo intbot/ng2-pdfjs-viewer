@@ -28,6 +28,7 @@ export {
   FindMatchesCount,
   DocumentMetadata,
   DocumentOutline,
+  DocumentOutlineItem,
   PageRenderInfo,
   // New high-value events
   AnnotationLayerRenderEvent,
