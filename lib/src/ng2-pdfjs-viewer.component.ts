@@ -277,6 +277,16 @@ const SETTER_DISPATCHED_PROPS = new Set([
   "contentProtection",
 ]);
 
+// Pre-25.0.0 input names that forward to a renamed input. ngOnChanges reports
+// a change under the name the template bound, so a runtime change made through
+// one of these is looked up under the current name.
+const DEPRECATED_INPUT_ALIASES: Record<string, string> = {
+  nameddest: "namedDest",
+  pagemode: "pageMode",
+  rotatecw: "rotateCW",
+  rotateccw: "rotateCCW",
+};
+
 // Auto-actions are read at the next document load; changing them mid-session
 // dispatches nothing
 const DOCUMENT_LOAD_PROPS = new Set([
@@ -1002,20 +1012,23 @@ export class PdfJsViewerComponent
   // Request headers sent when the component fetches a string pdfSrc URL
   // (JWT bearer tokens, API keys). When set, the component downloads the
   // document itself and hands the viewer a local blob - the URL never needs
-  // to be reachable by the viewer iframe directly.
+  // to be reachable by the viewer iframe directly. A pdfSrc URL on another
+  // origin is downloaded the same way with or without these (see loadPdf).
   @Input() public httpHeaders?: Record<string, string>;
 
   // Send cookies/credentials with the component-side fetch of pdfSrc.
   @Input() public withCredentials: boolean = false;
 
-  // Download progress while the component fetches pdfSrc (only emitted for
-  // the httpHeaders/withCredentials fetch path). total is 0 when the server
-  // sends no content-length.
+  // Download progress while the component fetches pdfSrc (only emitted when
+  // the component downloads the file itself: httpHeaders, withCredentials or
+  // a URL on another origin). total is 0 when the server sends no
+  // content-length.
   @Output() onProgress: EventEmitter<{ loaded: number; total: number }> =
     new EventEmitter();
 
-  // Monotonic token so a pdfSrc change mid-fetch abandons the stale download
-  private authLoadToken = 0;
+  // Monotonic token, bumped by every load, so a pdfSrc change (or a destroy)
+  // mid-fetch abandons the stale download
+  private fetchLoadToken = 0;
 
   // AcroForm field values, two-way bindable: [(formData)]. Setting writes the
   // fields into the viewer; user edits in the viewer emit formDataChange.
@@ -1249,7 +1262,10 @@ export class PdfJsViewerComponent
   }
 
   // #region Convenience Configuration Setters
+  // A null/undefined binding (an async pipe before its first value, an
+  // optional field) is ignored: the individual inputs keep their values.
   @Input() public set controlVisibility(config: ControlVisibilityConfig) {
+    if (!config) return;
     if (config.download !== undefined) this.showDownload = config.download;
     if (config.print !== undefined) this.showPrint = config.print;
     if (config.find !== undefined) this.showFind = config.find;
@@ -1263,6 +1279,7 @@ export class PdfJsViewerComponent
   }
 
   @Input() public set autoActions(config: AutoActionConfig) {
+    if (!config) return;
     if (config.downloadOnLoad !== undefined)
       this.downloadOnLoad = config.downloadOnLoad;
     if (config.printOnLoad !== undefined) this.printOnLoad = config.printOnLoad;
@@ -1273,12 +1290,14 @@ export class PdfJsViewerComponent
   }
 
   @Input() public set errorHandling(config: ErrorConfig) {
+    if (!config) return;
     if (config.override !== undefined) this.errorOverride = config.override;
     if (config.append !== undefined) this.errorAppend = config.append;
     if (config.message !== undefined) this.errorMessage = config.message;
   }
 
   @Input() public set viewerConfig(config: ViewerConfig) {
+    if (!config) return;
     if (config.showSpinner !== undefined) this.showSpinner = config.showSpinner;
     if (config.useOnlyCssZoom !== undefined)
       this.useOnlyCssZoom = config.useOnlyCssZoom;
@@ -1292,6 +1311,7 @@ export class PdfJsViewerComponent
   }
 
   @Input() public set themeConfig(config: ThemeConfig) {
+    if (!config) return;
     if (config.theme !== undefined) this.theme = config.theme;
     if (config.primaryColor !== undefined)
       this.primaryColor = config.primaryColor;
@@ -1311,6 +1331,7 @@ export class PdfJsViewerComponent
   }
 
   @Input() public set groupVisibility(config: GroupVisibilityConfig) {
+    if (!config) return;
     if (config.toolbarLeft !== undefined)
       this.showToolbarLeft = config.toolbarLeft;
     if (config.toolbarMiddle !== undefined)
@@ -1327,6 +1348,7 @@ export class PdfJsViewerComponent
   }
 
   @Input() public set layoutConfig(config: LayoutConfig) {
+    if (!config) return;
     if (config.toolbarDensity !== undefined)
       this.toolbarDensity = config.toolbarDensity;
     if (config.sidebarWidth !== undefined)
@@ -1402,6 +1424,26 @@ export class PdfJsViewerComponent
   /** @deprecated Use `showLastPageOnLoad` instead. This property will be removed in a future version. */
   @Input() public set lastPage(value: boolean) {
     this.setDeprecatedProperty("lastPage", "showLastPageOnLoad", value);
+  }
+
+  /** @deprecated Use `namedDest` instead. This property will be removed in a future version. */
+  @Input() public set nameddest(value: string) {
+    this.setDeprecatedProperty("nameddest", "namedDest", value);
+  }
+
+  /** @deprecated Use `pageMode` instead. This property will be removed in a future version. */
+  @Input() public set pagemode(value: string) {
+    this.setDeprecatedProperty("pagemode", "pageMode", value);
+  }
+
+  /** @deprecated Use `rotateCW` instead. This property will be removed in a future version. */
+  @Input() public set rotatecw(value: boolean) {
+    this.setDeprecatedProperty("rotatecw", "rotateCW", value);
+  }
+
+  /** @deprecated Use `rotateCCW` instead. This property will be removed in a future version. */
+  @Input() public set rotateccw(value: boolean) {
+    this.setDeprecatedProperty("rotateccw", "rotateCCW", value);
   }
   // #endregion
 
@@ -1616,6 +1658,9 @@ export class PdfJsViewerComponent
   // #region PDF.js Application Access Properties
   public get PDFViewerApplicationOptions() {
     let pdfViewerOptions = null;
+    if (!this.isBrowser) {
+      return pdfViewerOptions; // server render: there is no viewer window
+    }
     if (this.externalWindow) {
       if (this.viewerTab) {
         pdfViewerOptions = this.viewerTab.PDFViewerApplicationOptions;
@@ -1633,6 +1678,9 @@ export class PdfJsViewerComponent
 
   public get PDFViewerApplication() {
     let pdfViewer = null;
+    if (!this.isBrowser) {
+      return pdfViewer; // server render: there is no viewer window
+    }
     if (this.externalWindow) {
       if (this.viewerTab) {
         pdfViewer = this.viewerTab.PDFViewerApplication;
@@ -1651,9 +1699,12 @@ export class PdfJsViewerComponent
   // #endregion
 
   // #region Lifecycle Methods
-  // SSR guard: the viewer is browser-only (iframe + postMessage). During
-  // server rendering the lifecycle hooks no-op; the real load happens after
-  // hydration in the browser.
+  // SSR guard: the viewer is browser-only (iframe + postMessage). On the
+  // server the input setters still store their values, but every path that
+  // would touch window, document or the iframe returns early: ngOnInit,
+  // ngAfterViewInit, ngOnChanges, refresh()/loadPdf() and the browser half of
+  // ngOnDestroy. The real load happens in the browser, where the component is
+  // created again.
   private get isBrowser(): boolean {
     return typeof window !== "undefined" && typeof document !== "undefined";
   }
@@ -1706,6 +1757,10 @@ export class PdfJsViewerComponent
   }
 
   ngOnChanges(changes: SimpleChanges): void {
+    if (!this.isBrowser) {
+      return; // setters already hold the values; nothing to load or dispatch
+    }
+
     // Handle pdfSrc changes - reload the PDF (Issue #283)
     // Trust Angular's change detection event to trigger reload when needed
     if (changes['pdfSrc'] && !changes['pdfSrc'].firstChange) {
@@ -1762,12 +1817,20 @@ export class PdfJsViewerComponent
     // Abort any in-flight AI request (potentially a 100k-char prompt)
     this.aiAbort?.abort();
 
-    // Remove the window message listener - without this every destroyed
-    // instance stays rooted forever and keeps processing viewer messages
-    window.removeEventListener("message", this.messageHandler);
+    // Abandon an in-flight pdfSrc download: its result must not navigate a
+    // destroyed viewer or leave an object URL behind
+    this.fetchLoadToken++;
 
-    // Clean up PDF.js event listeners
-    this.teardownPdfJsEventBindings();
+    // Nothing was attached on the server (ngOnInit returned early), and
+    // window/document do not exist there
+    if (this.isBrowser) {
+      // Remove the window message listener - without this every destroyed
+      // instance stays rooted forever and keeps processing viewer messages
+      window.removeEventListener("message", this.messageHandler);
+
+      // Clean up PDF.js event listeners
+      this.teardownPdfJsEventBindings();
+    }
 
     // Settle in-flight promises and queued actions so consumer awaits don't
     // hang forever
@@ -2172,11 +2235,12 @@ export class PdfJsViewerComponent
   private applyChanges(changes: SimpleChanges): void {
     let needsRefresh = false;
 
-    for (const propertyName of Object.keys(changes)) {
-      const change = changes[propertyName];
+    for (const changedName of Object.keys(changes)) {
+      const change = changes[changedName];
       if (change.currentValue === change.previousValue) {
         continue;
       }
+      const propertyName = DEPRECATED_INPUT_ALIASES[changedName] ?? changedName;
 
       // PDF.js applies locale only before initialization - reload to switch
       if (
@@ -2512,6 +2576,9 @@ export class PdfJsViewerComponent
 
   public refresh(): void {
     // Needs to be invoked for external window or when needs to reload pdf
+    if (!this.isBrowser) {
+      return; // server render: no viewer to reload
+    }
 
     // The reload swaps the document out from under the AI panel - drop its
     // extracted text/chat and abandon any in-flight request
@@ -2743,6 +2810,9 @@ export class PdfJsViewerComponent
       view.destroy();
     }
     this.overlayViews.clear();
+    if (!this.isBrowser) {
+      return; // server render: no viewer document to clean
+    }
     // Destroying the views removes their nodes but not the wrapper divs;
     // leftover wrappers would also block the remount guard in mountPageOverlay.
     const doc = this.iframe?.nativeElement?.contentDocument;
@@ -2754,6 +2824,7 @@ export class PdfJsViewerComponent
   // Mount overlays on every page div that already exists (used when the
   // template input is set after pages have rendered, e.g. a toggle).
   private mountOverlaysOnRenderedPages(): void {
+    if (!this.isBrowser) return;
     const doc = this.iframe?.nativeElement?.contentDocument;
     if (!doc) return;
     doc
@@ -2990,7 +3061,11 @@ export class PdfJsViewerComponent
 
   // #region PDF Loading and URL Handling
   private loadPdf(): void {
-    if (!this._src) return;
+    if (!this._src || !this.isBrowser) return;
+
+    // Every load supersedes a download still in flight for an earlier source,
+    // including when this load does not download anything itself
+    const loadToken = ++this.fetchLoadToken;
 
     // Show spinner immediately when PDF loading starts (Issue #275).
     // markForCheck: loadPdf is reachable from the public refresh() API, where
@@ -3010,15 +3085,24 @@ export class PdfJsViewerComponent
       return; // popup blocked - nothing to navigate
     }
 
-    // Authenticated fetch path: the viewer iframe cannot attach headers to
-    // its own request, so the component downloads the document and feeds the
-    // viewer a local blob instead.
-    if (
-      typeof this._src === "string" &&
-      (this.httpHeaders || this.withCredentials)
-    ) {
-      void this.fetchPdfWithAuth(this._src);
-      return;
+    // Component-side fetch path: the component downloads the document and
+    // feeds the viewer a local (same-origin) blob URL instead. Two cases:
+    //  - httpHeaders / withCredentials: the viewer iframe cannot attach
+    //    headers or credentials to its own request.
+    //  - a URL on another origin: stock PDF.js refuses a `file` URL whose
+    //    origin differs from the viewer's before it makes any request ("file
+    //    origin does not match viewer's"), so such a URL can only reach it as
+    //    a blob. The server still has to allow the page with CORS headers.
+    // Ceiling: the whole file is downloaded before the first page shows.
+    // Streaming / range loading for cross-origin URLs is future work.
+    // Applies to external-window mode too: the pop-up is same-origin with the
+    // page and reads the blob URL this page created.
+    if (typeof this._src === "string") {
+      const crossOrigin = this.isCrossOriginSrc(this._src);
+      if (this.httpHeaders || this.withCredentials || crossOrigin) {
+        void this.fetchPdfAsBlob(this._src, loadToken, crossOrigin);
+        return;
+      }
     }
 
     const fileUrl = this.createFileUrl();
@@ -3026,13 +3110,46 @@ export class PdfJsViewerComponent
     this.navigateToViewer(viewerUrl);
   }
 
-  private async fetchPdfWithAuth(url: string): Promise<void> {
-    const loadToken = ++this.authLoadToken;
+  // True for a string source the viewer would refuse for its origin: a URL
+  // that, resolved against the app's base URL (the way fetch() resolves it),
+  // lands on a different origin than this page. blob: and data: URLs and
+  // everything same-origin keep going to the viewer directly. The origins are
+  // computed the way PDF.js computes them for its own check.
+  private isCrossOriginSrc(src: string): boolean {
+    if (!this.isBrowser) {
+      return false;
+    }
+    try {
+      const pageOrigin = new URL(window.location.href).origin;
+      if (pageOrigin === "null") {
+        // Opaque origin (a file:// page): PDF.js skips its origin check
+        // there, so those apps keep loading the URL directly
+        return false;
+      }
+      const url = new URL(src, document.baseURI);
+      if (url.protocol === "blob:" || url.protocol === "data:") {
+        return false;
+      }
+      return url.origin !== pageOrigin;
+    } catch {
+      return false; // unparseable: let the viewer report it, as before
+    }
+  }
+
+  private async fetchPdfAsBlob(
+    url: string,
+    loadToken: number,
+    crossOrigin: boolean,
+  ): Promise<void> {
+    // Set once fetch() itself resolved: a rejection before that is a network
+    // or CORS failure (the browser does not say which), after it an HTTP one.
+    let responded = false;
     try {
       const response = await fetch(url, {
         headers: this.httpHeaders ?? {},
         credentials: this.withCredentials ? "include" : "same-origin",
       });
+      responded = true;
       if (!response.ok) {
         throw new Error(`HTTP ${response.status} ${response.statusText}`);
       }
@@ -3056,7 +3173,7 @@ export class PdfJsViewerComponent
         blob = await response.blob();
       }
 
-      if (loadToken !== this.authLoadToken) {
+      if (loadToken !== this.fetchLoadToken) {
         return; // pdfSrc changed while downloading - drop the stale result
       }
 
@@ -3068,7 +3185,7 @@ export class PdfJsViewerComponent
       const viewerUrl = this.buildViewerUrl(encodeURIComponent(objectUrl));
       this.navigateToViewer(viewerUrl);
     } catch (error) {
-      if (loadToken !== this.authLoadToken) {
+      if (loadToken !== this.fetchLoadToken) {
         return;
       }
       const message =
@@ -3076,7 +3193,11 @@ export class PdfJsViewerComponent
       this.isLoading = false;
       this.hasError = true;
       this.currentErrorMessage = this.composeErrorMessage(
-        `Failed to fetch PDF: ${message}`
+        crossOrigin && !responded
+          ? `Failed to fetch PDF: cross-origin request to ${this.originOf(url)} failed (${message}). ` +
+              `The browser blocks it unless that server sends an Access-Control-Allow-Origin ` +
+              `header that allows ${window.location.origin}.`
+          : `Failed to fetch PDF: ${message}`
       );
       this.currentErrorName = "FetchError";
       this.updateErrorTemplateData();
@@ -3085,7 +3206,34 @@ export class PdfJsViewerComponent
         name: "FetchError",
         source: url,
       });
+      this.renderExternalWindowError(this.currentErrorMessage);
       this.cdr.markForCheck();
+    }
+  }
+
+  private originOf(url: string): string {
+    try {
+      return new URL(url, document.baseURI).origin;
+    } catch {
+      return url;
+    }
+  }
+
+  // External-window mode: a pop-up opened for this load only holds the
+  // loading spinner. Replace it with the failure, or it spins forever (the
+  // error overlay lives in the host page, where the viewer is hidden). A
+  // pop-up that already runs the viewer with an earlier document is left as
+  // it is. (Its URL cannot tell the two apart: document.write() gives the
+  // spinner page this page's URL.)
+  private renderExternalWindowError(message: string): void {
+    if (!this.externalWindow) return;
+    try {
+      const tab = this.viewerTab;
+      if (tab && !tab.PDFViewerApplication && tab.document?.body) {
+        tab.document.body.textContent = message;
+      }
+    } catch {
+      // Pop-up closed or navigated elsewhere - nothing to update
     }
   }
 
@@ -3093,7 +3241,8 @@ export class PdfJsViewerComponent
   private setupExternalWindow(): boolean {
     if (!this.externalWindow) return true;
 
-    if (typeof this.viewerTab === "undefined" || this.viewerTab.closed) {
+    // viewerTab is null after a blocked pop-up (window.open returned null)
+    if (!this.viewerTab || this.viewerTab.closed) {
       this.viewerTab = window.open(
         "",
         this.target,
@@ -3189,7 +3338,8 @@ export class PdfJsViewerComponent
     // PDF.js looks for it. (#305)
     let viewerUrl = `${base}?urlValidation=${this.urlValidation === false ? 0 : 1}`;
     if (typeof this.viewerId !== "undefined") {
-      viewerUrl += `&viewerId=${this.viewerId}`;
+      // Encoded: a '#' or '&' in the id would cut off the params after it
+      viewerUrl += `&viewerId=${encodeURIComponent(this.viewerId)}`;
     }
 
     // Init-time PDF.js options (signature editor, page colors, passthrough).
