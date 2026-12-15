@@ -1,4 +1,24 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://demo.angularpdf.com/</loc></url>
+  <url><loc>https://demo.angularpdf.com/quickstart</loc></url>
+  <url><loc>https://demo.angularpdf.com/sources</loc></url>
+  <url><loc>https://demo.angularpdf.com/toolbar</loc></url>
+  <url><loc>https://demo.angularpdf.com/navigation</loc></url>
+  <url><loc>https://demo.angularpdf.com/theming</loc></url>
+  <url><loc>https://demo.angularpdf.com/editor</loc></url>
+  <url><loc>https://demo.angularpdf.com/search</loc></url>
+  <url><loc>https://demo.angularpdf.com/forms</loc></url>
+  <url><loc>https://demo.angularpdf.com/ai</loc></url>
+  <url><loc>https://demo.angularpdf.com/protection</loc></url>
+  <url><loc>https://demo.angularpdf.com/auto-actions</loc></url>
+  <url><loc>https://demo.angularpdf.com/loading</loc></url>
+  <url><loc>https://demo.angularpdf.com/errors</loc></url>
+  <url><loc>https://demo.angularpdf.com/localization</loc></url>
+  <url><loc>https://demo.angularpdf.com/events</loc></url>
+  <url><loc>https://demo.angularpdf.com/config-objects</loc></url>
+  <url><loc>https://demo.angularpdf.com/api</loc></url>
+  <url><loc>https://demo.angularpdf.com/signals</loc></url>
+  <url><loc>https://demo.angularpdf.com/custom-ui</loc></url>
+  <url><loc>https://demo.angularpdf.com/power</loc></url>
 </urlset>

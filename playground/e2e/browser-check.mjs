@@ -41,7 +41,7 @@ for (const [name, route] of PAGES) {
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   page.on('pageerror', (e) => errors.push('PAGEERROR: ' + e.message));
 
-  const url = `${BASE}/#/${route}`;
+  const url = `${BASE}/${route}`;
   let ok = true, note = '';
   try {
     await page.goto(url, { waitUntil: 'networkidle2', timeout: 45000 });

@@ -13,7 +13,7 @@ const ok = (n, c) => out.push(`[${c ? 'PASS' : 'FAIL'}] ${n}`);
 {
   const p = await browser.newPage();
   await p.setViewport({ width: 1440, height: 960 });
-  await p.goto(`${BASE}/#/navigation`, { waitUntil: 'networkidle2' });
+  await p.goto(`${BASE}/navigation`, { waitUntil: 'networkidle2' });
   await p.waitForSelector('pg-shell');
   await new Promise((r) => setTimeout(r, 800));
   await p.keyboard.down('Control'); await p.keyboard.press('KeyK'); await p.keyboard.up('Control');
@@ -30,7 +30,7 @@ const ok = (n, c) => out.push(`[${c ? 'PASS' : 'FAIL'}] ${n}`);
 {
   const p = await browser.newPage();
   await p.setViewport({ width: 1440, height: 960 });
-  await p.goto(`${BASE}/#/theming`, { waitUntil: 'networkidle2' });
+  await p.goto(`${BASE}/theming`, { waitUntil: 'networkidle2' });
   await p.waitForSelector('pg-theming .swatch i', { timeout: 8000 });
   await new Promise((r) => setTimeout(r, 600));
   // click the violet swatch (2nd = #7c5cff)
@@ -60,7 +60,7 @@ const ok = (n, c) => out.push(`[${c ? 'PASS' : 'FAIL'}] ${n}`);
 {
   const p = await browser.newPage();
   await p.setViewport({ width: 1440, height: 960 });
-  await p.goto(`${BASE}/#/theming`, { waitUntil: 'networkidle2' });
+  await p.goto(`${BASE}/theming`, { waitUntil: 'networkidle2' });
   await p.waitForSelector('pg-shell');
   await new Promise((r) => setTimeout(r, 600));
   await p.click('.top .ghost'); // theme toggle

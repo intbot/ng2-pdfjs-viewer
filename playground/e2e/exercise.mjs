@@ -20,7 +20,7 @@ for (const route of PAGES) {
   const errors = [];
   p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   p.on('pageerror', (e) => errors.push('PAGEERROR: ' + e.message));
-  await p.goto(`${BASE}/#/${route}`, { waitUntil: 'networkidle2', timeout: 45000 });
+  await p.goto(`${BASE}/${route}`, { waitUntil: 'networkidle2', timeout: 45000 });
   await p.waitForSelector('pg-shell');
   await new Promise((r) => setTimeout(r, 1500));
 
@@ -54,7 +54,7 @@ for (const route of PAGES) {
   await p.setViewport({ width: 1440, height: 960 });
   const errors = [];
   p.on('pageerror', (e) => errors.push('PAGEERROR: ' + e.message));
-  await p.goto(`${BASE}/#/navigation`, { waitUntil: 'networkidle2' });
+  await p.goto(`${BASE}/navigation`, { waitUntil: 'networkidle2' });
   await p.waitForSelector('.top .srcpick select');
   for (const id of ['guide', 'invoice', 'infographic', 'research']) {
     try { await p.select('.top .srcpick select', id); await new Promise(r=>setTimeout(r,2500)); } catch (e) { errors.push('SAMPLE '+id+': '+e.message); }
