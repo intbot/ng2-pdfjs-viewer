@@ -8,7 +8,7 @@ As of 26.8.0 the component declares 37 `@Output()` events. The payload types nam
 
 ### `onDocumentLoad`
 - **Type**: `EventEmitter<number>`
-- **Description**: Fired when the PDF document has loaded, with its page count. It fires after PDF.js has set the initial view (its `documentinit`, a few milliseconds after `documentloaded`), so a zoom or page you set in the handler, by method or through a bound input, is not overwritten by that view. The initial `onScaleChange`, `zoomChange` and `onPageChange` come before it, and `onPagesInit` follows it directly. Changed in 26.8.0: 25.x and 26.x emitted `undefined` (typed `EventEmitter<void>`) and fired before the initial view was set. A handler that takes no argument still works.
+- **Description**: Fired when the PDF document has loaded, with its page count. It fires after PDF.js has set the initial view (its `documentinit`, a few milliseconds after `documentloaded`), so a zoom or page you set in the handler, by method or through a bound input, is not overwritten by that view. The initial view's `onScaleChange` and `zoomChange` come before it, and `onPagesInit` follows it directly. A start page set through `[page]` is applied just after it, so a handler that reads the page there sees 1. Changed in 26.8.0: 25.x and 26.x emitted `undefined` (typed `EventEmitter<void>`) and fired before the initial view was set. A handler that takes no argument still works.
 
 ```typescript
 onDocumentLoad(pageCount: number) {

@@ -59,8 +59,9 @@ number or load PDFs from another origin, read **Upgrading** at the end of this e
   emitted `undefined`, which broke handlers typed to take a number under strict templates. It now
   fires after PDF.js has set the initial view (its `documentinit`, a few milliseconds after
   `documentloaded`), so a zoom or page you set in the handler, by method or through a bound
-  input, stays. The initial `onScaleChange`, `zoomChange` and `onPageChange` now come before
-  `onDocumentLoad`, as in 20.0.1. `onPagesInit` still follows it directly.
+  input, stays. The initial view's `onScaleChange` and `zoomChange` now come before
+  `onDocumentLoad`, as in 20.0.1. A start page set through `[page]` is applied just after it, so a
+  handler that reads the page there still sees 1. `onPagesInit` still follows it directly.
 - **A failed load is visible again.** 20.x showed PDF.js's red error bar; 26.x showed nothing
   unless `errorOverride` was true. The component's error overlay now appears by default with
   PDF.js's own message (for example "Missing PDF file."), and the same goes for corrupt files,
