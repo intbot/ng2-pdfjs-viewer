@@ -9,8 +9,9 @@ import Downloads from '@site/src/components/Downloads';
 import styles from './home.module.css';
 
 // schema.org description of the library for search engines and AI assistants. Facts only:
-// no ratings, no version number that would go stale between releases.
-const SOFTWARE_JSON_LD = JSON.stringify({
+// no ratings, no version number that would go stale between releases. dateModified is the
+// build date (customFields.buildDate): without it, search engines show 2018 as the page's date.
+const softwareJsonLd = (buildDate: string) => JSON.stringify({
   '@context': 'https://schema.org',
   '@graph': [
     {
@@ -31,6 +32,7 @@ const SOFTWARE_JSON_LD = JSON.stringify({
       isAccessibleForFree: true,
       offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
       datePublished: '2018-03-29',
+      dateModified: buildDate,
       author: { '@type': 'Person', name: 'Aneesh Gopalakrishnan', url: 'https://github.com/codehippie1' },
       sameAs: ['https://github.com/intbot/ng2-pdfjs-viewer', 'https://www.npmjs.com/package/ng2-pdfjs-viewer'],
     },
@@ -56,9 +58,9 @@ const SOFTWARE_JSON_LD = JSON.stringify({
   ],
 });
 
-// The interactive playground (the Angular app). Deep-links use hash routes.
+// The interactive playground (the Angular app). Each feature page has its own URL.
 const PLAYGROUND = 'https://demo.angularpdf.com/';
-const feat = (route: string) => `${PLAYGROUND}#/${route}`;
+const feat = (route: string) => `${PLAYGROUND}${route}`;
 
 // Marquee adopters for the homepage "used by" strip (a subset of /showcase).
 const ADOPTERS = [
@@ -192,7 +194,9 @@ export default function Home(): JSX.Element {
       title="Angular PDF Viewer for Angular 16 to 22"
       description="ng2-pdfjs-viewer is an open-source Angular PDF viewer built on Mozilla PDF.js: annotate, sign, fill forms, search and read aloud from one component. 9M+ downloads since 2018.">
       <Head>
-        <script type="application/ld+json">{SOFTWARE_JSON_LD}</script>
+        <script type="application/ld+json">
+          {softwareJsonLd(String(siteConfig.customFields?.buildDate ?? ''))}
+        </script>
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link
           href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Instrument+Serif:ital@1&family=JetBrains+Mono:wght@400;500&display=swap"

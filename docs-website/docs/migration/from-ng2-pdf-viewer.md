@@ -1,11 +1,11 @@
 ---
-title: Migrate from ng2-pdf-viewer to ng2-pdfjs-viewer
+title: "ng2-pdf-viewer alternative: migrate to ng2-pdfjs-viewer"
 description: "How to migrate from ng2-pdf-viewer to ng2-pdfjs-viewer: an input and event mapping checked against ng2-pdf-viewer 11.1.0, the assets step, and when to stay."
 sidebar_label: From ng2-pdf-viewer
 keywords: [ng2-pdf-viewer alternative, migrate ng2-pdf-viewer, ng2-pdf-viewer vs ng2-pdfjs-viewer, ng2-pdf-viewer toolbar, ng2-pdf-viewer 11, angular pdf viewer with toolbar, angular pdf viewer migration]
 ---
 
-# Coming from ng2-pdf-viewer
+# Coming from ng2-pdf-viewer: an alternative with the full PDF.js toolbar
 
 `ng2-pdf-viewer` renders a PDF onto a canvas inside your component and leaves the interface to
 you. `ng2-pdfjs-viewer` embeds the full Mozilla PDF.js viewer in an iframe, so the toolbar, the

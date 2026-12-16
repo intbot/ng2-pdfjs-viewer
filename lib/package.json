@@ -1,7 +1,7 @@
 {
   "name": "ng2-pdfjs-viewer",
   "version": "26.8.0",
-  "description": "The most comprehensive Angular PDF viewer, powered by Mozilla PDF.js 6 — view, annotate, sign, fill forms, search, and read aloud from one component. 9M+ downloads, mobile-first, production-ready.",
+  "description": "The most comprehensive Angular PDF viewer for Angular 16 to 22, powered by Mozilla PDF.js 6: view, annotate, sign, fill forms, search and read aloud from one component. Free and open source (Apache-2.0), mobile-first, 9M+ downloads.",
   "author": {
     "name": "Aneesh Gopalakrishnan",
     "email": "codehippie1@gmail.com"
@@ -73,10 +73,9 @@
     "open-source"
   ],
   "license": "Apache-2.0",
-  "readme": "README.md",
   "scripts": {
     "clean": "shx rm -rf ./dist",
-    "build": "npm run clean && ng-packagr -p ng-package.json && node scripts/strip-unused-tslib.mjs && node scripts/stamp-version.mjs && npm run copy-readme && npm run sbom && npm run remove-source-maps && npm run polyfill-pdfjs && npm run minify-pdfjs && npm run minify-css",
+    "build": "npm run clean && ng-packagr -p ng-package.json && node scripts/strip-unused-tslib.mjs && node scripts/stamp-version.mjs && npm run copy-readme && npm run sbom && npm run remove-source-maps && npm run polyfill-pdfjs && npm run minify-pdfjs && node scripts/restore-license-headers.mjs && npm run minify-css",
     "copy-readme": "shx cp ../README.md dist/README.md",
     "sbom": "node scripts/sbom.mjs",
     "remove-source-maps": "shx rm -f dist/pdfjs/build/*.map dist/pdfjs/web/*.map dist/fesm2022/*.map && node -e \"const fs=require('fs'),p='dist/fesm2022/ng2-pdfjs-viewer.mjs';fs.writeFileSync(p,fs.readFileSync(p,'utf8').replace(/\\/\\/# sourceMappingURL=\\S+\\s*$/,''))\"",

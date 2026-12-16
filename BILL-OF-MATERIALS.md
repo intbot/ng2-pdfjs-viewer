@@ -31,11 +31,16 @@ The package vendors Mozilla **PDF.js** and its native sub-components under `pdfj
 | **QuickJS** `3d5e064e` (`quickjs-eval.wasm`) | Sandboxed JS for AcroForm scripting | MIT |
 | **Foxit** standard fonts (`Foxit*.pfb`) | Standard 14 fallback fonts | BSD-3-Clause (PDFium) |
 | **Liberation Sans** 1.07.4 (`LiberationSans-*.ttf`) | Fallback fonts for XFA forms | Liberation font licence 1.x: GPL-2.0 with a font exception |
+| Mozilla **PDF.js locales** (`web/locale/*/viewer.ftl`, 113 languages) | Viewer interface translations (Fluent) | MPL-2.0 |
 | **core-js** 3.49.0 | Polyfills compiled into `pdf.mjs`, `pdf.worker.mjs` and `pdf.renderer.mjs` (`lib/src/polyfill.js`) | MIT |
 
-The Liberation Sans files are the only copyleft component. Their licence's font exception
-means a document that embeds the font isn't covered by the GPL; the files themselves stay
-under it, so redistributing a modified copy of them follows the GPL's terms.
+Two components carry copyleft terms, and both are Mozilla's files shipped unmodified. The
+Liberation Sans fonts: their licence's font exception means a document that embeds the font isn't
+covered by the GPL; the files themselves stay under it, so redistributing a modified copy of them
+follows the GPL's terms. The locale files: MPL-2.0 is file-level copyleft, so it applies to those
+`.ftl` files only, and only if you modify and redistribute them; it does not extend to your
+application or to the rest of this package. Package scanners such as Socket report these files as
+"copyleft" or "non-permissive" for that reason.
 
 ## 2. Runtime dependencies
 
