@@ -155,13 +155,13 @@ describe("viewer assets missing: pages that cannot be the viewer fail at once", 
   it("the app's own index.html (single-page fallback): says so and empties the frame", () => {
     const script = document.createElement("script");
     script.setAttribute("data-test", "");
-    script.src = "http://localhost/main-ABC123.js";
+    script.src = "https://localhost/main-ABC123.js";
     document.head.appendChild(script);
 
     const { comp, errors, frame } = load({
       status: 200,
       title: "My App",
-      scripts: ["http://localhost/polyfills.js", "http://localhost/main-ABC123.js"],
+      scripts: ["https://localhost/polyfills.js", "https://localhost/main-ABC123.js"],
     });
     frame.fireLoad();
 
@@ -176,7 +176,7 @@ describe("viewer assets missing: pages that cannot be the viewer fail at once", 
   });
 
   it("some other page (no status available, as in Safari): not-viewer, with its title", () => {
-    const { comp, errors, frame } = load({ title: "Sign in", scripts: ["http://localhost/login.js"] });
+    const { comp, errors, frame } = load({ title: "Sign in", scripts: ["https://localhost/login.js"] });
     frame.fireLoad();
 
     expect(errors.length).toBe(1);

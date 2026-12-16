@@ -19,7 +19,9 @@ const ZOOM_NAMES: readonly string[] = [
 // zoom="150" means 150%, as it did up to 20.0.1. PDF.js itself does not
 // clamp a scale set from code - "150" used to give a 150x zoom.
 const MAX_SCALE_FACTOR = 25;
-const BARE_NUMBER = /^\s*(\d+\.?\d*|\.\d+)\s*$/;
+// Digits after the point only follow a literal ".", so there is one way to
+// match any input (no backtracking blow-up on long strings of digits).
+const BARE_NUMBER = /^\s*(?:\d+(?:\.\d*)?|\.\d+)\s*$/;
 const CURSOR_MODES: readonly string[] = ["select", "hand", "zoom"];
 const SCROLL_MODES: readonly string[] = [
   "vertical",
