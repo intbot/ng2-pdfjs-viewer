@@ -1,0 +1,43 @@
+name: Feature request
+description: Suggest an input, output, method or behavior for the component.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Open-ended ideas and "is this possible?" questions fit better in [Discussions](https://github.com/intbot/ng2-pdfjs-viewer/discussions), as [CONTRIBUTING.md](https://github.com/intbot/ng2-pdfjs-viewer/blob/master/CONTRIBUTING.md) suggests. Use this form when you can describe the problem and the API you'd want.
+
+        The component has over 100 inputs, so check the [API reference](https://angularpdf.com/docs/api/component-inputs) first; what you need may already be there under another name.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What are you trying to do, and what stops you today? A real use case helps more than a feature name.
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposed-api
+    attributes:
+      label: Proposed API
+      description: How you'd like to use it in your app. An input, an output, a method or a template, with a short code sketch if you can.
+      placeholder: |
+        <ng2-pdfjs-viewer [pdfSrc]="src" [newInput]="value" (newEvent)="handle($event)">
+        </ng2-pdfjs-viewer>
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives you've considered
+      description: Workarounds you use now, other approaches, or how another library handles the same need.
+
+  - type: checkboxes
+    id: contribute
+    attributes:
+      label: Contributing
+      options:
+        - label: I'd like to open a pull request for this myself.
