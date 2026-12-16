@@ -1,6 +1,6 @@
 ---
 title: Moving from a fork back to ng2-pdfjs-viewer
-description: "Move from @kariudo/ng2-pdfjs-viewer back to ng2-pdfjs-viewer: check which PDF.js build you serve, swap the package and assets, and rename five inputs."
+description: "Move from @kariudo/ng2-pdfjs-viewer back to ng2-pdfjs-viewer: check which PDF.js build you serve, swap the package and assets, and rename one input."
 sidebar_label: From a fork
 keywords: ["@kariudo/ng2-pdfjs-viewer", kariudo ng2-pdfjs-viewer migration, ng2-pdfjs-viewer fork, ng2-pdfjs-viewer pdf.js version, upgrade pdf.js angular, angular 17 pdf viewer, angular 19 pdf viewer]
 ---
@@ -13,8 +13,9 @@ wants to return to `ng2-pdfjs-viewer`. It covers how to see what you are running
 what differs between the fork's 17.x and 19.x API and upstream 26.x.
 
 The short version: same selector, same module, same component class, same six outputs. Of the
-fork's 33 inputs, 28 still bind under the same name and five were renamed. A few behaviours
-differ, and they deserve more of your testing time than the renames do.
+fork's 33 inputs, 32 still bind under the name you use today, 13 of them through deprecated
+aliases (four of those are new in 26.8.0), and one, `annotations`, was renamed. A few behaviours differ, and they deserve more
+of your testing time than the renames do.
 
 ## Why the fork exists
 
@@ -25,7 +26,7 @@ The fork shipped the same component on PDF.js 4. Upstream kept the 2019 engine t
 months, a team that wanted this component on a current engine got it from the fork.
 
 Since then the engine versions have crossed over. The fork's latest release is 19.1.0, published
-on 22 January 2025 with PDF.js 4.10.38. Upstream 26.7.0 bundles 6.5.438 and covers Angular 16
+on 22 January 2025 with PDF.js 4.10.38. Upstream 26.8.0 bundles 6.5.438 and covers Angular 16
 to 22.
 
 ## Find out what you are running
@@ -63,19 +64,19 @@ minute if the `pdfjs` folder was ever copied by hand, because then it can lag be
 | `@kariudo/ng2-pdfjs-viewer` | 17.0.22 | 21 May 2024 | 4.2.67 |
 | `@kariudo/ng2-pdfjs-viewer` | 19.0.1 | 21 November 2024 | 4.8.69 |
 | `@kariudo/ng2-pdfjs-viewer` | 19.1.0 | 22 January 2025 | 4.10.38 |
-| `ng2-pdfjs-viewer` | 26.7.0 | 15 December 2026 | 6.5.438 |
+| `ng2-pdfjs-viewer` | 26.8.0 | 15 December 2026 | 6.5.438 |
 
 In the week of 8 to 14 December 2026, 17.0.21 accounted for 98.9% of the fork's npm downloads,
 so the rest of this page assumes 17.0.21 and says so where 19.x differs.
 
-17.0.21 bundles PDF.js 4.1.185, built from Mozilla's source as of 15 February 2024. 26.7.0
+17.0.21 bundles PDF.js 4.1.185, built from Mozilla's source as of 15 February 2024. 26.8.0
 bundles 6.5.438, which reached npm on 1 November 2026. The newer engine includes Mozilla's fixes
 since then, and their [releases page](https://github.com/mozilla/pdf.js/releases) lists them
 version by version.
 
 ## Angular versions
 
-26.7.0 declares `@angular/core` and `@angular/common` `>=16.0.0`. The fork's 17.x releases
+26.8.0 declares `@angular/core` and `@angular/common` `>=16.0.0`. The fork's 17.x releases
 require Angular `^17.0.3` and its 19.x releases `^19.0.0`, so an app on either one already meets
 that range.
 
@@ -181,13 +182,13 @@ npm ls ng2-pdfjs-viewer
 grep -o 'apiVersion: *"[0-9.]*"' node_modules/ng2-pdfjs-viewer/pdfjs/build/pdf.mjs
 ```
 
-The second command should print `apiVersion:"6.5.438"` on 26.7.0. Then open a document in the
+The second command should print `apiVersion:"6.5.438"` on 26.8.0. Then open a document in the
 running app and repeat the check against the deployed `pdf.mjs`.
 
 ## What changed between the fork and 26.x
 
 The tables below come from the published typings of `@kariudo/ng2-pdfjs-viewer` 17.0.21 and
-19.1.0 set against the 26.7.0 component source. The fork's 17.0.21 and 19.1.0 declare the same
+19.1.0 set against the 26.8.0 component source. The fork's 17.0.21 and 19.1.0 declare the same
 inputs and outputs as each other.
 
 ### Stays the same
@@ -216,8 +217,10 @@ If your templates bind only the names above, the swap is the import line and the
 
 ### Renamed
 
-Nine inputs have new names and still accept the old one. Each old name logs one deprecation
-warning in the console and forwards to the new input, so nothing breaks on day one.
+Thirteen inputs have new names and still accept the old one. Each old name logs one deprecation
+warning in the console and forwards to the new input, so nothing breaks on day one. Reading the
+old name on a component reference returns the new input's value. Rename them when you next touch
+the template.
 
 | Fork input | 26.x input |
 |---|---|
@@ -230,18 +233,20 @@ warning in the console and forwards to the new input, so nothing breaks on day o
 | `startDownload` | `downloadOnLoad` |
 | `startPrint` | `printOnLoad` |
 | `lastPage` | `showLastPageOnLoad` |
+| `nameddest` | `namedDest` |
+| `pagemode` | `pageMode` (`none`, `thumbs`, `bookmarks` or `attachments`) |
+| `rotatecw` | `rotateCW` |
+| `rotateccw` | `rotateCCW` |
 
-Five inputs were renamed with no alias. A property binding such as `[rotatecw]="true"` fails the
-build with a "can't bind" error, which is the easy case. A plain attribute such as
-`nameddest="chapter3"` is ignored without a message, so search your templates for all five.
+The last four have aliases since 26.8.0. From 25.0.0 to 26.7.0 a property binding such as
+`[rotatecw]="true"` failed the build, and a plain attribute such as `nameddest="chapter3"` was
+ignored without a message. `rotatecw="true"`, `rotateCW="true"` and a bare `rotateCW` attribute
+all count as true.
 
-| Fork input | 26.x input | Note |
-|---|---|---|
-| `annotations` | `showAnnotations` | The default changed too. See below. |
-| `nameddest` | `namedDest` | |
-| `pagemode` | `pageMode` | `none`, `thumbs`, `bookmarks` or `attachments` |
-| `rotatecw` | `rotateCW` | |
-| `rotateccw` | `rotateCCW` | |
+One input was renamed with no alias: `annotations` is now `showAnnotations`, and its default
+changed too (see below). A property binding such as `[annotations]="true"` fails the build with a
+"can't bind" error. A plain attribute `annotations="true"` is ignored without a message, so
+search your templates for it.
 
 ```diff
  <ng2-pdfjs-viewer
@@ -249,14 +254,15 @@ build with a "can't bind" error, which is the easy case. A plain attribute such 
 -  [annotations]="true"
 -  nameddest="chapter3"
 -  pagemode="thumbs"
--  zoom="150"
 +  [showAnnotations]="true"
 +  namedDest="chapter3"
 +  pageMode="thumbs"
-+  zoom="150%"
+   zoom="150"
    (onPageChange)="page = $event">
  </ng2-pdfjs-viewer>
 ```
+
+Only the `annotations` line is required. The other two renames clear the deprecation warnings.
 
 ### Removed
 
@@ -267,8 +273,8 @@ build with a "can't bind" error, which is the easy case. A plain attribute such 
 
 ### New
 
-26.x has more than 100 inputs, 35 outputs and over 25 methods, so this is only what a team
-coming from the fork tends to reach for first:
+26.x has more than 100 inputs, 37 outputs and over 25 Promise-returning methods, so this is only
+what a team coming from the fork tends to reach for first:
 
 - `onDocumentError`, `onPagesInit` (`{ pagesCount }`) and `onPageRendered`, next to the six
   outputs you already have.
@@ -277,8 +283,8 @@ coming from the fork tends to reach for first:
 - Authenticated loading with `httpHeaders` and `withCredentials`.
 - `theme` and `customCSS`, and `customToolbarTpl` or `chromeless` when you want your own
   controls.
-- Two-way `[(zoom)]`, a `rotation` input, annotation editing with `[(annotationEditor)]` and
-  forms with `[(formData)]`.
+- Two-way `[(zoom)]` and `[(page)]` (since 26.8.0), a `rotation` input, annotation editing with
+  `[(annotationEditor)]` and forms with `[(formData)]`.
 
 The [features overview](../features/overview) has the full map.
 
@@ -288,11 +294,15 @@ The [features overview](../features/overview) has the full map.
 `false`, which hides the text, draw, stamp and highlight buttons. Upstream's `showAnnotations`
 defaults to `true`. Set `[showAnnotations]="false"` to keep them hidden.
 
-**A bare number in `zoom` is a scale, not a percentage.** The fork passes `zoom` to PDF.js in
-the URL, where `zoom="150"` means 150%. Upstream reads a number as a scale factor, so write
-`zoom="150%"` or `zoom="1.5"`. The named values `auto`, `page-width`, `page-height` and
-`page-fit` work as before, and `page-actual` is available. The offset form in the fork's README
-(`auto,18,827`) is not documented upstream, so test it if you rely on it.
+**A small number in `zoom` is a scale, not a percentage.** The fork passes `zoom` to PDF.js in
+the URL, where every number is a percentage. Since 26.8.0 upstream reads a bare number above 25
+as a percentage too, so `zoom="150"` is still 150%. A number of 25 or less is a scale factor
+upstream: `zoom="2"` is 200%, where the fork showed 2%. Write `zoom="20%"` for those. In 26.7.0
+and the earlier 26.x releases every bare number was a scale factor, and `zoom="150"` gave a blank
+page. The named
+values `auto`, `page-width`, `page-height` and `page-fit` work as before, and `page-actual` is
+available. The offset form in the fork's README (`auto,18,827`) is only read when a document
+opens, and is not documented upstream, so test it if you rely on it.
 
 **A relative `pdfSrc` resolves against your app, not the viewer folder.** The fork hands the
 string to `viewer.html` unchanged, so a relative path is resolved from `assets/pdfjs/web/`. Since
@@ -307,15 +317,17 @@ writes `download`, `print`, `find`, `fullScreen`, `viewBookmark`, `startDownload
 `downloadFileName` and the three error inputs into the viewer URL. The viewer it packages is the
 stock PDF.js one, and the only query-string key I could find it reading is `file` (plus PDF.js's
 own `page`, `zoom`, `nameddest` and `pagemode` after the `#`). Upstream applies every one of
-them, under its new name where it was renamed. A binding that has sat in your template with no
+them, under the old name or the new one. A binding that has sat in your template with no
 visible result may now do what it says:
 `[startPrint]="true"` opens the print dialog on load, and `[download]="false"` hides the button.
 Read your templates for these before you ship.
 
-The accepted values are full words in any letter case: `cursor` takes `select`, `hand` or
-`zoom`; `scroll` takes `vertical`, `horizontal`, `wrapped` or `page`; `spread` takes `none`,
-`odd` or `even`. The single-letter forms in the fork's README (`H`, `V`, `O`) are not recognised
-and fall back to the default.
+`cursor` takes `select` or `hand`; `scroll` takes `vertical`, `horizontal`, `wrapped` or `page`;
+`spread` takes `none`, `odd` or `even`, in any letter case. Since 26.8.0 the single-letter forms
+in the fork's README work too, in either case: `H` and `S` for the cursor, `V`, `H`, `W` and `P`
+for scrolling, `N`, `O` and `E` for spreads. Change events report the full name. `zoom` (or `Z`)
+is accepted for the cursor, but PDF.js 6 has no zoom tool, so the cursor stays on select. From
+25.0.0 to 26.7.0 the single letters were not recognised and fell back to the default.
 
 **The iframe is sandboxed.** Upstream's iframe carries a `sandbox` attribute that allows forms,
 scripts, same-origin access, modals, downloads and popups. The `iframeSandbox` input adds further
@@ -337,18 +349,18 @@ before you move if older iPhones and iPads matter to you.
 
 | What you see | Cause |
 |---|---|
-| An empty box, and a 404 for `assets/pdfjs/web/viewer.html` | The assets entry still points at the fork's folder, or the dev server wasn't restarted after you changed it |
+| `The PDF viewer did not start` (on releases before 26.8.0, an empty box), and a 404 for `assets/pdfjs/web/viewer.html` | The assets entry still points at the fork's folder, or the dev server wasn't restarted after you changed it |
 | A build error on `imports: [PdfJsViewerComponent]` | Upstream's component isn't standalone. Import `PdfJsViewerModule` |
-| `Can't bind to 'rotatecw'` (or another of the five) at build time | The input was renamed. See the table above |
+| `Can't bind to 'annotations'` at build time | The input was renamed. See the table above |
 | "Missing PDF file" inside the viewer | A relative `pdfSrc` now resolves against your app's base URL |
-| The page opens enormously zoomed in | `zoom` holds a bare number. Add `%` |
-| Works locally, stays on the loading screen in production | A stale cached `pdfjs` file, or a missing MIME type for `.mjs`, `.ftl` or `.wasm` |
+| The page opens enormously zoomed in | `zoom` holds a number of 25 or less, which upstream reads as a scale factor. Add `%` |
+| Works locally, fails in production with `The PDF viewer couldn't start`, or the console says the viewer assets are from another version | A stale cached `pdfjs` file, or a missing MIME type for `.mjs`, `.ftl` or `.wasm` |
 
 ## Next
 
 - [Getting started](../getting-started): the assets step and the production MIME types
 - [Component inputs](../api/component-inputs): everything the tag accepts in 26.x
 - [Changelog](https://github.com/intbot/ng2-pdfjs-viewer/blob/master/CHANGELOG.md): upstream's
-  own behaviour notes for 25.0.0, 26.0.0 and 26.7.0
+  own behaviour notes for 25.0.0, 26.0.0, 26.7.0 and 26.8.0
 - Stuck on a step? Open a [discussion](https://github.com/intbot/ng2-pdfjs-viewer/discussions)
   or email me at [codehippie1@gmail.com](mailto:codehippie1@gmail.com?subject=ng2-pdfjs-viewer).

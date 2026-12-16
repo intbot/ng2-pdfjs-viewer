@@ -253,6 +253,24 @@ export interface DocumentError {
   message: string;
   source?: any;
   name?: string;
+  // Set on 'ViewerAssetsError': what was found where the viewer should be.
+  // 'http-error' (the server answered the viewer page with an error status),
+  // 'app-index' (the app's own index.html came back), 'not-viewer' (another
+  // page), 'engine-not-started' (viewer.html loaded, PDF.js did not run),
+  // 'wrapper-missing', 'not-ready' or 'unreadable'.
+  reason?: string;
+}
+
+// Payload of onViewerAssetsMismatch: the pdfjs assets being served and the
+// installed package are different releases.
+export interface ViewerAssetsMismatch {
+  // Version of the installed ng2-pdfjs-viewer package (this component)
+  componentVersion: string;
+  // Version the served assets report; null when they report none, which
+  // means they predate the check (26.7.0 or earlier)
+  assetsVersion: string | null;
+  // The text also written to console.error, with the fix
+  message: string;
 }
 
 export interface PagesInfo {
@@ -266,6 +284,8 @@ export interface PresentationMode {
 
 export interface FindOperation {
   query: string;
+  // True when the query is matched as one phrase (the find bar, search()).
+  // False for a list of separate terms, which reaches `query` joined by spaces.
   phraseSearch: boolean;
   caseSensitive: boolean;
   entireWord?: boolean;
@@ -294,8 +314,27 @@ export interface DocumentMetadata {
   isCollectionPresent?: boolean;
 }
 
+// One entry of the document outline (bookmarks), as plain data
+export interface DocumentOutlineItem {
+  title: string;
+  // Named destination, or the explicit destination array stored in the PDF.
+  // Absent for entries that are an external link or a named action.
+  dest?: string | any[];
+  // 1-based page the destination points at, when it resolves to a page
+  pageNumber?: number;
+  // External link target, for entries that open a URL
+  url?: string;
+  // Named action ('NextPage', 'Print', ...), for entries that trigger one
+  action?: string;
+  bold?: boolean;
+  italic?: boolean;
+  // Child entries; empty for a leaf
+  items: DocumentOutlineItem[];
+}
+
 export interface DocumentOutline {
-  items?: any[];
+  // The outline tree; empty when the document has none
+  items?: DocumentOutlineItem[];
   hasOutline: boolean;
 }
 
@@ -314,9 +353,13 @@ export interface AnnotationLayerRenderEvent {
 
 export interface BookmarkClick {
   title: string;
-  dest: string | null;
+  // Named destination (a string) or the explicit destination array stored in
+  // the PDF ([page reference, { name: 'XYZ' }, left, top, zoom]); null for an
+  // entry without a destination (an external link or a named action)
+  dest: string | any[] | null;
   action?: string;
   url?: string;
+  // 1-based page the bookmark points at, when its destination resolves to one
   pageNumber?: number;
   isCurrentItem: boolean;
 }

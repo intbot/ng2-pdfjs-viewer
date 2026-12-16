@@ -2,11 +2,12 @@
 
 Complete reference for all ng2-pdfjs-viewer component public methods.
 
-As of 26.7.0 the component has 37 public methods, and 27 of them return a Promise. Call them on a component reference such as `@ViewChild('pdfViewer')`, or on the `let-viewer` context of a custom toolbar template.
+As of 26.8.0 the component has 38 public methods, and 27 of them return a Promise. Call them on a component reference such as `@ViewChild('pdfViewer')`, or on the `let-viewer` context of a custom toolbar template.
 
 Two things to know before you `await` one:
 
-- Methods typed `Promise<ActionExecutionResult>` do not reject. They resolve with `{ actionId, success, error?, timestamp, data? }`, so check `result.success`. If the viewer is not ready yet, the action is queued and the Promise settles when it runs.
+- Methods typed `Promise<ActionExecutionResult>` do not reject. They resolve with `{ actionId, success, error?, timestamp, data? }`, so check `result.success`. If the viewer is not ready yet, the action is queued and the Promise settles when it runs. When there is no viewer to run it at all (an external window that isn't open, or a viewer whose assets didn't load), it resolves at once with `success: false` and the reason in `error`, such as `"External window is not open"` or `"Viewer did not start"`.
+- Since 26.8.0 a request the viewer can't carry out resolves with `success: false` instead of reporting success: a page outside the document, an unknown named destination, an invalid zoom, an unknown cursor, scroll, spread or page mode, a rotation that isn't a multiple of 90, printing or downloading blocked by `contentProtection`, or a form field the document doesn't have.
 - Methods that return data (`getAnnotations()`, `setAnnotations()`, `getDocumentAsBlob()`, `search()`, `searchNext()`, `searchPrevious()`, `getDocumentText()`, `getFormData()`) reject with an `Error` when the viewer reports a failure.
 
 ## Core Methods
@@ -14,15 +15,13 @@ Two things to know before you `await` one:
 ### `triggerDownload()`
 - **Type**: `Promise<ActionExecutionResult>`
 - **Description**: Triggers PDF download
-- **Returns**: Promise with execution result
+- **Returns**: Promise with execution result. With `contentProtection.blockDownload` on it resolves with `success: false` and `error: 'Download is blocked by contentProtection (blockDownload)'`
 
 ```typescript
 async downloadPdf() {
-  try {
-    const result = await this.pdfViewer.triggerDownload();
-    console.log('Download triggered successfully:', result);
-  } catch (error) {
-    console.error('Download failed:', error);
+  const result = await this.pdfViewer.triggerDownload();
+  if (!result.success) {
+    console.warn('Download not started:', result.error);
   }
 }
 ```
@@ -30,32 +29,28 @@ async downloadPdf() {
 ### `triggerPrint()`
 - **Type**: `Promise<ActionExecutionResult>`
 - **Description**: Triggers PDF print dialog
-- **Returns**: Promise with execution result
+- **Returns**: Promise with execution result. With `contentProtection.blockPrint` on it resolves with `success: false` and `error: 'Printing is blocked by contentProtection (blockPrint)'`
 
 ```typescript
 async printPdf() {
-  try {
-    const result = await this.pdfViewer.triggerPrint();
-    console.log('Print triggered successfully:', result);
-  } catch (error) {
-    console.error('Print failed:', error);
+  const result = await this.pdfViewer.triggerPrint();
+  if (!result.success) {
+    console.warn('Print not started:', result.error);
   }
 }
 ```
 
 ### `setPage(page: number)`
 - **Type**: `Promise<ActionExecutionResult>`
-- **Description**: Navigate to specific page
+- **Description**: Navigate to specific page. The viewer scrolls to the top of that page, even when it is the current one (the [`page`](./component-inputs#page-gettersetter) input leaves the current page alone)
 - **Parameters**: `page` - Page number (1-based)
-- **Returns**: Promise with execution result
+- **Returns**: Promise with execution result. A page outside the document resolves with `success: false` and an error such as `'Page 40 is out of range: valid pages are 1 to 12'` (since 26.8.0; earlier releases reported success)
 
 ```typescript
 async goToPage(pageNumber: number) {
-  try {
-    const result = await this.pdfViewer.setPage(pageNumber);
-    console.log(`Navigated to page ${pageNumber}:`, result);
-  } catch (error) {
-    console.error('Navigation failed:', error);
+  const result = await this.pdfViewer.setPage(pageNumber);
+  if (!result.success) {
+    console.warn('Navigation failed:', result.error);
   }
 }
 ```
@@ -64,7 +59,7 @@ async goToPage(pageNumber: number) {
 - **Type**: `Promise<ActionExecutionResult>`
 - **Description**: Alias for `setPage()` for backward compatibility
 - **Parameters**: `page` - Page number (1-based)
-- **Returns**: Promise with execution result
+- **Returns**: Promise with execution result, the same as `setPage()`
 
 ```typescript
 async navigateToPage(pageNumber: number) {
@@ -77,11 +72,11 @@ async navigateToPage(pageNumber: number) {
 }
 ```
 
-### `setZoom(zoom: string)`
+### `setZoom(zoom: string | number)`
 - **Type**: `Promise<ActionExecutionResult>`
-- **Description**: Set zoom level
-- **Parameters**: `zoom` - Zoom level: 'auto', 'page-width', 'page-height', 'page-fit', 'page-actual', a scale factor like '1.5', or a percentage like '150%'
-- **Returns**: Promise with execution result
+- **Description**: Set zoom level. It reads values the same way as the [`zoom`](./component-inputs#zoom-gettersetter) input
+- **Parameters**: `zoom` - Zoom level: 'auto', 'page-width', 'page-height', 'page-fit', 'page-actual', a scale factor like '1.5' or `1.5`, a percentage like '150%', or a bare number above 25, which is a percentage (`setZoom(150)` and `setZoom('150')` are 150%). Numbers are accepted since 26.8.0; before that a number threw and left the viewer blank, and `'150'` meant 150x
+- **Returns**: Promise with execution result. An invalid value such as `'banana'` resolves with `success: false`
 
 ```typescript
 async changeZoom(zoomLevel: string) {
@@ -113,8 +108,8 @@ async goToEnd() {
 ### `setCursor(cursor: string)`
 - **Type**: `Promise<ActionExecutionResult>`
 - **Description**: Set cursor mode
-- **Parameters**: `cursor` - Cursor mode ('select', 'hand', 'zoom'). Any other value selects the 'select' tool
-- **Returns**: Promise with execution result
+- **Parameters**: `cursor` - Cursor mode: 'select' or 'hand', or the short forms 'S' and 'H' in either case
+- **Returns**: Promise with execution result. Since 26.8.0 any other value resolves with `success: false` and leaves the cursor as it was (before, it switched to the select tool and reported success). That includes 'zoom': PDF.js's viewer has no zoom tool
 
 ```typescript
 async changeCursor(cursorMode: string) {
@@ -130,8 +125,8 @@ async changeCursor(cursorMode: string) {
 ### `setScroll(scroll: string)`
 - **Type**: `Promise<ActionExecutionResult>`
 - **Description**: Set scroll mode
-- **Parameters**: `scroll` - Scroll mode ('vertical', 'horizontal', 'wrapped', 'page')
-- **Returns**: Promise with execution result
+- **Parameters**: `scroll` - Scroll mode ('vertical', 'horizontal', 'wrapped', 'page'), or the short forms 'V', 'H', 'W', 'P' in either case
+- **Returns**: Promise with execution result. An unknown mode resolves with `success: false`
 
 ```typescript
 async changeScroll(scrollMode: string) {
@@ -147,8 +142,8 @@ async changeScroll(scrollMode: string) {
 ### `setSpread(spread: string)`
 - **Type**: `Promise<ActionExecutionResult>`
 - **Description**: Set spread mode
-- **Parameters**: `spread` - Spread mode ('none', 'odd', 'even')
-- **Returns**: Promise with execution result
+- **Parameters**: `spread` - Spread mode ('none', 'odd', 'even'), or the short forms 'N', 'O', 'E' in either case
+- **Returns**: Promise with execution result. An unknown mode resolves with `success: false`
 
 ```typescript
 async changeSpread(spreadMode: string) {
@@ -182,7 +177,7 @@ async rotateDocument(direction: 'cw' | 'ccw') {
 
 ### `refresh()`
 - **Type**: `void`
-- **Description**: Refresh the viewer (useful for external window or when PDF needs to be reloaded). The reload discards queued actions; their Promises resolve with `success: false`
+- **Description**: Refresh the viewer (useful for external window or when PDF needs to be reloaded). The reload discards queued actions; their Promises resolve with `success: false`. In external-window mode it opens a new window when the previous one was closed or blocked. On the server (SSR) it does nothing
 
 ```typescript
 refreshViewer() {
@@ -217,7 +212,7 @@ async sendCustomMessage(action: string, data: any) {
 - **Type**: `'pending' | 'executing' | 'completed' | 'failed' | 'not-found'`
 - **Description**: Get the status of a specific action
 - **Parameters**: `actionId` - Action identifier, as returned in `ActionExecutionResult.actionId`
-- **Returns**: Action status. `'pending'` means queued, `'completed'` and `'failed'` come from the recorded result, and `'not-found'` covers unknown ids and results that have aged out (the component keeps the last 100). The current implementation does not report `'executing'`
+- **Returns**: Action status. `'pending'` means queued until the viewer is ready for it, `'executing'` means sent to the viewer with the answer not back yet (a search, a save), `'completed'` and `'failed'` come from the recorded result, and `'not-found'` covers unknown ids and results that have aged out (the component keeps the last 100). `'executing'` is reported since 26.8.0; earlier releases never returned it
 
 ```typescript
 checkActionStatus(actionId: string) {
@@ -293,6 +288,19 @@ getErrorData() {
 }
 ```
 
+### `dismissError()`
+- **Type**: `void`
+- **Description**: Takes the error overlay away after a failed load, so the viewer underneath is usable again, for example to open another file. The built-in overlay's close button calls it; a [`customErrorTpl`](./component-inputs#customerrortpl) can call it too. The next failed load shows the overlay again. Added in 26.8.0
+
+```html
+<ng-template #errorTemplate let-errorMessage="errorMessage">
+  <p>{{ errorMessage }}</p>
+  <button (click)="pdfViewer.dismissError()">Close</button>
+</ng-template>
+
+<ng2-pdfjs-viewer #pdfViewer [pdfSrc]="src" [customErrorTpl]="errorTemplate"></ng2-pdfjs-viewer>
+```
+
 ### `reloadViewer()`
 - **Type**: `void`
 - **Description**: Reload the viewer (alias for refresh)
@@ -328,7 +336,7 @@ close() {
 
 ### `getIframeClasses()`
 - **Type**: `string`
-- **Description**: Returns the CSS class string for the viewer iframe: `ng2-pdfjs-viewer-iframe`, plus `has-border` when `iframeBorder` is set to anything other than `"0"` or `0`. It is public because the component's own template calls it; applications rarely need it
+- **Description**: Returns the CSS class string for the viewer iframe: `ng2-pdfjs-viewer-iframe`, plus `has-border` when [`iframeBorder`](./component-inputs#iframeborder) asks for the default `1px solid #ccc` border (`true`, `1`, `"1"`, `"true"`, other numbers, or a string that isn't a valid CSS border). A custom border string such as `"2px solid #1976d2"` is applied as a style instead, without `has-border`. It is public because the component's own template calls it; applications rarely need it
 
 ```typescript
 getClasses() {
@@ -489,7 +497,7 @@ console.log(`${result.restored} restored, ${result.pending} pending`);
 
 ### `getDocumentAsBlob()`
 - **Type**: `Promise<Blob>`
-- **Description**: The current document — including annotation edits and filled form fields — as a Blob, ready for upload or download
+- **Description**: The current document, including annotation edits and filled form fields, as a Blob, ready for upload or download. `contentProtection.blockDownload` doesn't affect it: it blocks the viewer's own save routes, not your code
 
 ## Search
 
@@ -511,11 +519,11 @@ console.log(`${result.restored} restored, ${result.pending} pending`);
 
 ### `getFormData()`
 - **Type**: `Promise<FormDataMap>`
-- **Description**: Current AcroForm field values (field name → value), reflecting user edits. Resolves with `{}` for documents without form fields
+- **Description**: Current AcroForm field values (field name → value), reflecting user edits. Resolves with `{}` for documents without form fields. Text fields and dropdowns are strings (a dropdown gives its export value), a checkbox is `true` or `false`, and a radio group is the export value of the selected button or `null`; parent nodes and push buttons are not keys. A multi-select list box returns an array, although `FormDataMap` says `string`. Forms didn't work in 26.6.0 and 26.7.0; this is the 26.8.0 behaviour
 
 ### `setFormField(name: string, value: string | boolean | null)`
 - **Type**: `Promise<ActionExecutionResult>`
-- **Description**: Set a single form field programmatically
+- **Description**: Set a single form field programmatically. Use `true`/`false` for a checkbox, the export value for a radio group, and the export value or the display text for a dropdown. A name the document doesn't have resolves with `success: false` and `error: 'Unknown form field: <name>'`
 
 ## Text & AI
 

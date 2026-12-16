@@ -199,14 +199,17 @@ The README is the front door — the deep reference lives on the docs site and s
 | 🖥️ [Server-side examples](https://github.com/intbot/ng2-pdfjs-viewer/blob/master/Server-Side-Examples.md) | Streaming, authenticated fetch, signed URLs |
 | 📝 [Changelog](https://github.com/intbot/ng2-pdfjs-viewer/blob/master/CHANGELOG.md) | What changed, and behavior notes when upgrading |
 
-The component exposes **100+ inputs**, **35 events**, and **25+ Promise-returning methods**.
+The component exposes **100+ inputs**, **37 events**, and **25+ Promise-returning methods**.
 The [API reference](https://angularpdf.com/docs/api/component-inputs) is the
 complete, typed list.
 
 ## 🔌 Loading documents
 
-`pdfSrc` accepts a URL, a `Blob`, a `Uint8Array`, or an `ArrayBuffer`. For protected documents,
-attach credentials and track progress:
+`pdfSrc` accepts a URL (relative, absolute or `data:`), a `Blob`, a `Uint8Array`, or an
+`ArrayBuffer`. A URL on another origin, such as S3 or a CDN, loads when its server sends CORS
+headers: the component downloads it with `fetch()` and hands the viewer a blob, so a strict
+Content-Security-Policy needs that origin in `connect-src`. (25.0.0 to 26.7.0 refused such URLs.)
+For protected documents, attach credentials and track progress:
 
 ```html
 <ng2-pdfjs-viewer
@@ -218,9 +221,17 @@ attach credentials and track progress:
 </ng2-pdfjs-viewer>
 ```
 
-For large files, linearize ("fast web view") and serve with HTTP range support so the first pages
-render before the whole document downloads. Details in the
+For large files, linearize ("fast web view") and serve them from your app's origin with HTTP range
+support, so the first pages render before the whole document downloads. A URL on another origin,
+or one loaded with `httpHeaders` or `withCredentials`, is downloaded in full first. Details in the
 [loading guide](https://angularpdf.com/docs/features/loading-documents).
+
+When a load fails, the viewer shows PDF.js's message in an overlay (since 26.8.0; earlier 26.x
+releases showed nothing unless `errorOverride` was set) and fires `onDocumentError`. Set `[showErrorOverlay]="false"` if your app
+shows its own message. Missing PDF.js assets, or assets left over from another release, are
+reported too: a `ViewerAssetsError` through `onDocumentError` instead of a spinner that never
+stops, and `onViewerAssetsMismatch` when the served assets and the installed package are
+different versions.
 
 ## 🛡️ Security
 

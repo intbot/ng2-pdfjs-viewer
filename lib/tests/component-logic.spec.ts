@@ -162,8 +162,8 @@ describe("setter-dispatched inputs queue until the viewer is ready", () => {
       watermark: { text: "CONFIDENTIAL" },
     };
 
-    // set-content-protection, show-print(false), set-watermark
-    expect(queue.getQueueStatus().queuedActions).toBe(3);
+    // set-content-protection, show-print(false), show-download(true), set-watermark
+    expect(queue.getQueueStatus().queuedActions).toBe(4);
     expect(comp.contentProtection.blockPrint).toBe(true);
   });
 
@@ -313,7 +313,9 @@ describe("wrapper updateZoom (#459, percent zoom)", () => {
 
   it("turns '150%' into scale 1.5 after the first view", async () => {
     const z = await loadUpdateZoom(true);
-    for (const input of ["150%", "1.25", "page-width", "bogus"]) z.updateZoom(input);
+    for (const input of ["150%", "1.25", "page-width"]) z.updateZoom(input);
+    // not a zoom: refused, so setZoom() answers success: false
+    expect(() => z.updateZoom("bogus")).toThrow(/Invalid zoom value "bogus"/);
     expect(z.dispatched).toEqual([
       ["scalechanged", "1.5"],
       ["scalechanged", "1.25"],

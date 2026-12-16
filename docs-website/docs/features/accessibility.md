@@ -27,7 +27,9 @@ ng2-pdfjs-viewer embeds the full Mozilla PDF.js viewer — the same viewer that 
 </ng2-pdfjs-viewer>
 ```
 
-- **Accessible loading and error states.** The spinner, error, and security-warning overlays are host-side Angular templates you fully control (`customSpinnerTpl`, `customErrorTpl`, `customSecurityTpl`) — put `role="alert"` and appropriate ARIA on your custom templates where it makes sense.
+The same title can come from `[themeConfig]="{ iframeTitle: '…' }"`; 26.7.0 and earlier ignored it there.
+
+- **Accessible loading and error states.** The spinner, error, and security-warning overlays are host-side Angular templates you fully control (`customSpinnerTpl`, `customErrorTpl`, `customSecurityTpl`); put appropriate ARIA on your custom templates where it makes sense. Since 26.8.0 the error overlay shows by default when a load fails. Its container carries `role="alert"`, and the built-in message has a close button labelled "Dismiss error". A `customErrorTpl` renders inside that container, so it doesn't need a `role="alert"` of its own.
 - **True dark page rendering.** The `pageColors` input re-renders page *content* with custom colors (not a CSS filter), preserving text-layer and structure-tree semantics in dark themes.
 
 ## Read-Aloud

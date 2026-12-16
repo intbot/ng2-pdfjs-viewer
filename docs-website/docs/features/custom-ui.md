@@ -28,7 +28,9 @@ handy for inline previews and thumbnails where the controls would get in the way
 
 It's shorthand for `[showToolbar]="false"` + `[showSidebar]="false"`, and it overrides
 those inputs without overwriting them: bind it to a signal, flip it off, and the
-individual switches return to whatever you had set. The pages still render inside an
+individual switches return to whatever you had set. (In 26.7.0, changing
+`[showToolbar]` or `[showSidebar]` at runtime while `chromeless` was on brought that part
+back; since 26.8.0 `chromeless` keeps both hidden.) The pages still render inside an
 iframe with its own scroll container — when you need host-app DOM on top of each page,
 reach for [`pageOverlayTpl`](#page-overlays) instead.
 

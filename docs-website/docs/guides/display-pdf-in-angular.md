@@ -60,13 +60,15 @@ Two things to know:
 
 ## 3. Load the PDF from where you keep it
 
-`pdfSrc` takes a URL string, a `Blob`, a `Uint8Array` or an `ArrayBuffer`.
+`pdfSrc` takes a URL string (a `data:` URL too), a `Blob`, a `Uint8Array` or an `ArrayBuffer`.
 
-**A URL on another origin** can't be passed as a string, whatever CORS headers that server sends.
-The bundled PDF.js viewer refuses a file whose origin differs from its own before it makes any
-request, and the console shows `file origin does not match viewer's`. Fetch the bytes in your app
-and bind them, as in the next example. That fetch needs CORS headers from the other server; a
-fetch through your own backend does not.
+**A URL on another origin** (a CDN, an S3 bucket) can be passed as a string since 26.8.0, as long
+as that server sends CORS headers allowing your app's origin. The component downloads it with
+`fetch()` and hands the viewer a blob, so the whole file arrives before the first page shows, and
+a Content-Security-Policy on your app must allow that origin in `connect-src`. Without the CORS
+headers the load fails with `FetchError`. From 25.0.0 to 26.7.0 the viewer refuses such a URL
+(`file origin does not match viewer's` in the console); there, fetch the bytes in your app and
+bind them, as in the next example.
 
 **Bytes from your API.** Fetch them and bind the result:
 
@@ -111,10 +113,10 @@ With `HttpClient`, ask for a Blob (`{ responseType: 'blob' }`) and bind that the
 
 | What you see | Cause |
 |---|---|
-| An empty box, and a 404 for `assets/pdfjs/web/viewer.html` in the network tab | The assets entry from step 1 is missing, or the dev server wasn't restarted after you added it |
+| "The PDF viewer did not start" (`ViewerAssetsError`), and the network tab shows a 404, or your app's own `index.html`, for `assets/pdfjs/web/viewer.html` | The assets entry from step 1 is missing, or the dev server wasn't restarted after you added it. 26.7.0 and earlier show an empty box or a spinner that never stops instead |
 | `Can't bind to 'pdfSrc'` at build time | `PdfJsViewerModule` isn't in the component's or module's `imports` |
-| "Missing PDF file" inside the viewer | The path is wrong. Open the URL from the error in a new tab |
-| Works locally, blank in production | The server sends the wrong MIME type for `.mjs` files. See [Getting started](../getting-started) |
+| "Missing PDF file" in the error box over the viewer | The path is wrong. Open the URL from the error in a new tab |
+| Works locally, fails in production with `ViewerLoadError` | The server sends the wrong MIME type for `.mjs` files. See [Getting started](../getting-started) |
 | Fails only on old iPhones | PDF.js 6 needs Safari or iOS 17 or later. The viewer reports `UnsupportedBrowser` through `onDocumentError` |
 
 ## Next

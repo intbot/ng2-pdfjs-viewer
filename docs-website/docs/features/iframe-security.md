@@ -65,11 +65,17 @@ The value is read once, when the component's view is created. Set it in the temp
 ```html
 <ng2-pdfjs-viewer 
   pdfSrc="document.pdf"
-  [iframeBorder]="1">
+  iframeBorder="2px solid #1976d2">
 </ng2-pdfjs-viewer>
 ```
 
-`iframeBorder` is an on/off switch. With `0`, the default, the iframe has no border. Any other value gives it a `1px solid #ccc` border; the value itself is not used as CSS.
+`iframeBorder` takes three kinds of value:
+
+- `0`, `"0"`, `false`, `"false"`, `"none"`, `""`, `null` or `undefined`: no border. This is the default.
+- `true`, `1`, `"1"` or `"true"`: the default border, `1px solid #ccc`.
+- Any other string: used as the CSS `border` value, as in the example. A string the browser doesn't accept as a border, and any other number, falls back to `1px solid #ccc`.
+
+The value is applied through a style binding, so it works under a Content-Security-Policy that blocks inline style attributes. Since 26.8.0; up to 26.7.0 `iframeBorder` was an on/off switch and a CSS string also gave the `1px solid #ccc` border.
 
 > **Note**: The default sandbox tokens can't be reduced. `iframeSandbox` only adds to them.
 

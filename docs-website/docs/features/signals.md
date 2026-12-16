@@ -95,6 +95,6 @@ constructor() {
 
 ## Notes
 
-- **Read-only.** These signals report state; they don't set it. To drive the viewer, use its inputs and methods: `[page]` to set the page and `(onPageChange)` to hear about changes, two-way inputs such as `[(zoom)]`, and methods such as `goToPage()` and `search()`. There is no `pageChange` output, so `[(page)]` does not compile (Angular 22 reports NG8007).
+- **Read-only.** These signals report state; they don't set it. To drive the viewer, use its inputs and methods: two-way inputs such as `[(page)]` and `[(zoom)]`, and methods such as `goToPage()` and `search()`. `[(page)]` needs 26.8.0 or later, which added the `pageChange` output it pairs with; in 26.7.0 and earlier it doesn't compile (Angular 22 reports NG8007), so use `[page]` with `(onPageChange)` there.
 - **Cleanup is automatic.** Subscriptions are tied to the injector's `DestroyRef`, so they're released when the host component is destroyed.
 - **The outputs still work.** This is a projection of the same `@Output()` events — bind to them directly if you'd rather, or mix both.

@@ -94,7 +94,7 @@ function Hero() {
               <em>try</em> before you npm i.
             </h1>
             <p className={styles.sub}>
-              100+ inputs, 35 events, zero runtime dependencies. Flip a control, watch the real{' '}
+              100+ inputs, 37 events, zero runtime dependencies. Flip a control, watch the real{' '}
               <code>&lt;ng2-pdfjs-viewer&gt;</code> react, and copy the exact code — or open it live in StackBlitz.
             </p>
             <div className={styles.ctaRow}>

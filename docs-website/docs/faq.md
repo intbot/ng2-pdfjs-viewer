@@ -12,9 +12,9 @@ Common questions and answers about ng2-pdfjs-viewer. This FAQ is compiled from r
 
 **Problem**: A PDF on S3, a CDN, or any other domain does not load when its URL is passed to `pdfSrc`.
 
-**Cause**: A URL string on another origin is refused by the bundled PDF.js viewer before any request is made, and the console shows `file origin does not match viewer's`. CORS headers on the bucket do not change that, and a pre-signed URL is refused the same way.
+**Cause**: Since 26.8.0 the component downloads a URL on another origin itself, with `fetch()` from your page, and hands the viewer a blob. That is an ordinary cross-origin request, so it fails when the server sends no CORS headers for your app's origin: `(onDocumentError)` fires with `name: 'FetchError'` and a message naming the missing `Access-Control-Allow-Origin` header. A Content-Security-Policy on your app also has to allow that origin in `connect-src`. From 25.0.0 to 26.7.0 the bundled PDF.js viewer refuses any URL on another origin before making a request (the console shows `file origin does not match viewer's`), whatever headers the server sends, and a pre-signed URL is refused the same way.
 
-**Solution**: Fetch the file in your app and pass the bytes to the viewer as a `Blob`, `Uint8Array` or `ArrayBuffer`. That fetch is an ordinary cross-origin request from your page, so this is where CORS matters: the bucket has to allow `GET` from your app's origin. The whole file is downloaded before the viewer shows it.
+**Solution**: Let the bucket allow `GET` from your app's origin, then pass the URL (pre-signed or not) to `pdfSrc` as it is. The whole file is downloaded before the viewer shows the first page, and `(onProgress)` reports the download. On 25.0.0 to 26.7.0, fetch the file in your app and pass the bytes as a `Blob`, `Uint8Array` or `ArrayBuffer`, as in the second snippet; the same CORS rule applies to that fetch.
 
 ```xml
 <!-- S3 CORS Configuration -->
@@ -33,7 +33,7 @@ this.pdfViewer.pdfSrc = await response.blob();
 this.pdfViewer.refresh();
 ```
 
-**Alternatives**: Set `[httpHeaders]` on the tag and the component does the same fetch for you, with the same CORS requirement. Or serve the file through your own backend, on your app's origin, which needs no CORS at all and lets the viewer stream it.
+**Alternatives**: Set `[httpHeaders]` on the tag when the request needs headers; the component does the same fetch with them, with the same CORS requirement. Or serve the file through your own backend, on your app's origin, which needs no CORS at all and lets the viewer stream it.
 
 **References**: [#9](https://github.com/intbot/ng2-pdfjs-viewer/issues/9), [Stack Overflow](https://stackoverflow.com/questions/72260393/signed-url-from-s3-to-display-pdf-in-angular-using-ng2-pdfjs-viewer)
 
@@ -214,13 +214,15 @@ loadComplete() {
 
 **Why**: iframe needs to be in DOM and visible for postMessage to work.
 
+Since 26.8.0 a viewer that loads inside a `display: none` container (a closed tab, a collapsed panel) gets the right zoom and page when it is shown, and `onScaleChange` and `onPageChange` fire again at that moment. On 26.7.0 and earlier it came up at the wrong zoom.
+
 **References**: [#167](https://github.com/intbot/ng2-pdfjs-viewer/issues/167), [Stack Overflow](https://stackoverflow.com/questions/70925900/angular-ng2-pdfjs-viewer-not-getting-initialized-when-used-within-ngif-div)
 
 ---
 
 ### How do I display an empty viewer when no file is provided?
 
-**Solution**: Always provide a valid `pdfSrc` or conditionally render:
+**Solution**: Since 26.8.0, leave `pdfSrc` empty: the viewer area stays empty, with no spinner, and the document loads when you set a source. On 26.7.0 and earlier an empty `pdfSrc` shows a "Loading PDF..." spinner that never stops, so render the viewer only once you have a source:
 
 ```typescript
 export class MyComponent {
@@ -448,7 +450,9 @@ loadComplete() {
 <button (click)="second.refresh()">Open second PDF</button>
 ```
 
-Inputs, events and methods other than `refresh()` do not reach an external window. For two documents side by side inside your page, see [Multiple viewers on one page](./guides/multiple-viewers). Window options and reuse rules are in [External window](./features/external-window).
+If two viewers do share a `target` name, the one that loads last takes the window over, and calls on the other resolve with `success: false`.
+
+Since 26.8.0, inputs, outputs, methods and two-way bindings reach an external window (26.7.0 and earlier sent it nothing but the document). Custom toolbar and sidebar templates, page overlays and the AI panel still stay out of the pop-up. For two documents side by side inside your page, see [Multiple viewers on one page](./guides/multiple-viewers). Window options and reuse rules are in [External window](./features/external-window).
 
 **References**: [#174](https://github.com/intbot/ng2-pdfjs-viewer/issues/174)
 
@@ -531,7 +535,7 @@ this.pdfViewer.refresh();
 </ng2-pdfjs-viewer>
 ```
 
-**What it does**: The id is added to the viewer frame's URL as a `viewerId` query parameter and printed by `diagnosticLogs`. Set one when you want to tell viewers apart in the browser's dev tools, in your logs or in an end-to-end test. Keep it to letters, digits, hyphens and underscores, because the value goes into the URL as written. It does not name the window of an `externalWindow` viewer; `target` does.
+**What it does**: The id is added to the viewer frame's URL as a `viewerId` query parameter and printed by `diagnosticLogs`. Set one when you want to tell viewers apart in the browser's dev tools, in your logs or in an end-to-end test. Since 26.8.0 the value is URL-encoded, so any characters work; on 26.7.0 and earlier it went into the URL as written and a `#` or `&` broke the viewer URL, so keep it to letters, digits, hyphens and underscores there. It does not name the window of an `externalWindow` viewer; `target` does.
 
 **Why events don't need it**: The component and its iframe exchange `postMessage` messages and match them by window (`event.source`), not by id. That also keeps several viewers on one page apart; see [Multiple viewers on one page](./guides/multiple-viewers).
 
@@ -545,7 +549,9 @@ this.pdfViewer.refresh();
 
 **Cause**: Viewer rendered in hidden container or Bootstrap/Material components with `display: none`.
 
-**Solution**:
+PDF.js logs this message when it tries to scroll inside a viewer that has no layout yet. Since 26.8.0 the component sets the zoom and page again when the hidden viewer is shown, so the message alone is harmless. On 26.7.0 and earlier the viewer kept the wrong zoom; keep it out of `display: none` there.
+
+**Solution** (26.7.0 and earlier):
 ```css
 /* Don't use display: none, use visibility */
 .pdf-container {
@@ -772,7 +778,7 @@ customCSS = `
 
 **Problem**: PDFs work in `ng serve` but fail in production with 404 or MIME type errors.
 
-**Solution**: Configure MIME types for `.mjs` and `.ftl` files.
+**Solution**: Configure MIME types for `.mjs` and `.ftl` files. The component reports these failures through `(onDocumentError)`: `ViewerLoadError` for a script with the wrong MIME type (since 26.5.1), and, since 26.8.0, `ViewerAssetsError` with a `reason` when the viewer page itself is missing, which used to leave a spinner running.
 
 **Nginx**:
 ```nginx

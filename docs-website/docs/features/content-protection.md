@@ -39,16 +39,35 @@ export class MyComponent {
 </ng2-pdfjs-viewer>
 ```
 
+:::note Version
+This page describes 26.8.0 and later. In 26.7.0 content protection was incomplete: the flags didn't hide the print and download buttons at load or stay in force after a reload, and `blockDownload` left some save routes open.
+:::
+
 ### Blocking print and download
 
-- **`blockPrint: true`** hides the print button *and* blocks the print path inside the viewer (including the keyboard shortcut / `window.print` route).
-- **`blockDownload: true`** hides the download button and blocks save shortcuts.
+- **`blockPrint: true`** hides the print button from the moment the document loads, and blocks the print path inside the viewer: Ctrl+P (Cmd+P on a Mac) and the viewer's `window.print` route.
+- **`blockDownload: true`** hides the download button and stops every route PDF.js saves the document by: the toolbar buttons, Ctrl+S, a save action inside the PDF, `triggerDownload()` and `[downloadOnLoad]`.
 
-Setting either flag also toggles the corresponding toolbar button automatically — you don't need to set `showPrint`/`showDownload` separately.
+While a flag is on, `triggerPrint()` or `triggerDownload()` resolves with `success: false` and an `error` that names the flag, so your own print or download button can tell the user why nothing happened:
+
+```typescript
+const result = await this.viewer.triggerDownload();
+if (!result.success) {
+  console.warn(result.error); // "Download is blocked by contentProtection (blockDownload)"
+}
+```
+
+`getDocumentAsBlob()` isn't affected. It is your app's own call, so you can still save the document (with its annotations and form values) to your server while the reader can't download it.
+
+Setting either flag hides the matching toolbar button; you don't need to set `showPrint`/`showDownload` as well. The two inputs don't override each other: a button shows only when both allow it, so `blockPrint: false` doesn't bring back a print button that `[showPrint]="false"` hides, and the reverse.
 
 ### Disabling text selection
 
-`disableTextSelection: true` prevents selecting (and therefore copy/pasting) page text. Note this also affects legitimate uses of selection, and screen readers that rely on the text layer still read the document — it stops the casual select-and-copy, nothing more.
+`disableTextSelection: true` prevents selecting page text, and a copy or cut of whatever is still selected in the pages (select-all, for example) is stopped as well. Text in the toolbar, in form fields and in dialogs copies as usual. Note this also affects legitimate uses of selection, and screen readers that rely on the text layer still read the document. It stops the casual select-and-copy, nothing more.
+
+### After a reload
+
+All three flags and the watermark stay in force after `refresh()` and after a new `pdfSrc`: every load of the viewer gets the current `contentProtection` value again. Changing `[showToolbar]` or `[showSidebar]` at runtime doesn't undo `[chromeless]` either.
 
 ## Watermarks
 
@@ -92,7 +111,7 @@ If you only want a cleaner UI — not active blocking — hide the buttons indiv
 </ng2-pdfjs-viewer>
 ```
 
-This removes the affordances but doesn't block keyboard shortcuts or programmatic paths the way `contentProtection` does. Both `showDownload` and `showPrint` default to `true`.
+This removes the affordances but doesn't block keyboard shortcuts or programmatic paths the way `contentProtection` does: `triggerPrint()` and `triggerDownload()` still work. Both `showDownload` and `showPrint` default to `true`.
 
 ## Related
 

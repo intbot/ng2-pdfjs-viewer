@@ -131,8 +131,12 @@ body #outerContainer.sidebar-right.viewsManagerOpen #loadingBar {
    CONTENT PROTECTION
    =================================================================== */
 
-/* Text selection disabled (content-protection option) */
-#viewerContainer.ng2-no-text-select .textLayer {
+/* Text selection disabled (content-protection option). The spans are named
+   as well as the layer: PDF.js sets user-select: text on them itself, and
+   user-select is not inherited, so the rule on the layer alone left every
+   line of text selectable. */
+#viewerContainer.ng2-no-text-select .textLayer,
+#viewerContainer.ng2-no-text-select .textLayer :is(span, br) {
   user-select: none !important;
   -webkit-user-select: none !important;
 }
@@ -371,4 +375,64 @@ body .pdfViewer .page {
 .textLayer span.ng2-tts-current {
   background-color: rgba(255, 200, 0, 0.4);
   border-radius: 2px;
+}
+
+/* ===================================================================
+   ERROR BAR
+   A document that failed to load, in a viewer that runs in a window of
+   its own (external-window mode, a hand-built link to viewer.html).
+   Drawn by postmessage-wrapper.js; sits under the toolbar.
+   =================================================================== */
+.ng2-error-bar {
+  position: absolute;
+  inset: var(--toolbar-height, 32px) 0 auto 0;
+  z-index: 3;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 8px 8px 12px;
+  background-color: #b3261e;
+  color: #ffffff;
+  font: message-box;
+  font-size: 13px;
+  line-height: 1.4;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+}
+
+#outerContainer.ng2-toolbar-hidden .ng2-error-bar,
+#outerContainer.toolbar-bottom .ng2-error-bar {
+  top: 0;
+}
+
+.ng2-error-bar-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.ng2-error-bar-close {
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  margin: -2px 0;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.ng2-error-bar-close:hover,
+.ng2-error-bar-close:focus-visible {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+@media print {
+  .ng2-error-bar {
+    display: none;
+  }
 }

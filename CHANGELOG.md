@@ -5,6 +5,252 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [26.8.0] - 2026-12-15
+
+Bundled PDF.js: **6.5.438** (unchanged).
+
+Most of this release brings back behaviour that worked up to 20.0.1, the last release on the
+hand-patched PDF.js 2.2.171 viewer, and broke when the package moved to stock PDF.js in 25.0.0.
+It also fixes form data, which didn't work in 26.6.0 and 26.7.0, and content protection, which
+was broken in 26.7.0. If you handle `onDocumentLoad`, show your own load errors, set `zoom` to a
+number or load PDFs from another origin, read **Upgrading** at the end of this entry.
+
+### Fixed
+
+**Restored from 20.x.** Each of these worked up to 20.0.1.
+
+- **A `pdfSrc` URL on another origin loads again** (S3, a CDN, an API host). Stock PDF.js refuses a
+  file whose origin differs from the viewer's, so the component now downloads such a URL itself
+  with `fetch()` and hands the viewer a blob, the route `httpHeaders` already used. The server has
+  to send CORS headers (`Access-Control-Allow-Origin` for your app's origin). Two trade-offs: the
+  whole file downloads before the first page shows (PDF.js streamed it in 20.x), and the request
+  now comes from your page, so a strict Content-Security-Policy must list the PDF's origin in
+  `connect-src`. `onProgress` reports the download. Without CORS headers the load fails with an
+  `onDocumentError` named `FetchError` whose message names the missing header (it used to be "An
+  error occurred while loading the PDF."). The download name comes from the URL's last path
+  segment and a `#page=2` fragment is honoured, for `httpHeaders` and `withCredentials` sources
+  too. A download that a newer `pdfSrc` has superseded no longer replaces the newer document.
+  Apps opened from `file://` keep loading URLs directly.
+- **String URLs are requested exactly as written**, the way `fetch()` requests them. A literal `+`
+  is never turned into a space, and escapes such as `%26`, `%2B` or `%23` in a same-origin URL
+  are no longer decoded before the request (up to 26.7.0 a same-origin URL was decoded once more
+  than written). One exception keeps 20.x code working: a string that is entirely
+  `encodeURIComponent()` output, with an escaped `:`, `/` or `?` in it, is decoded once first, so
+  `[pdfSrc]="encodeURIComponent(url)"` loads again.
+- **The 20.x names `nameddest`, `pagemode`, `rotatecw` and `rotateccw` are accepted again** as
+  deprecated aliases for `namedDest`, `pageMode`, `rotateCW` and `rotateCCW`, with one console
+  warning each. `rotateCW="true"`, `rotatecw="true"` and a bare `rotateCW` attribute count as
+  true. All 13 deprecated aliases can now be read as well as written (they return the value of
+  the input they forward to), and the button ones (`openFile`, `download`, `print`, `find`,
+  `fullScreen`, `viewBookmark`) follow runtime changes.
+- **`zoom="150"` means 150% again.** 26.x read it as a scale factor of 150 and showed a blank
+  page. A bare number above 25, the largest scale PDF.js's own controls reach, is now a
+  percentage. Numbers up to 25 stay scale factors (`zoom="1.5"` is 150%), `"150%"` still works,
+  and `auto`, `page-fit`, `page-width`, `page-actual` and `page-height` are unchanged. `[zoom]`
+  and `setZoom()` accept numbers (a number used to throw and leave the viewer blank). After
+  `zoom="150"`, `zoomChange` emits the scale factor `"1.5"` a microtask after the input is set,
+  and `[(zoom)]` bound to `150` doesn't loop.
+- **Short forms for `cursor`, `scroll` and `spread` are accepted again**, in either case: cursor
+  `H` (hand) and `S` (select); scroll `V`, `H`, `W` and `P` (vertical, horizontal, wrapped,
+  page); spread `N`, `O` and `E` (none, odd, even). The change events carry the full name. `Z`
+  maps to the zoom cursor, which PDF.js has no tool for, so the cursor stays on select, as it did
+  in 20.0.1.
+- **`onDocumentLoad` emits the page count again**, typed `EventEmitter<number>`. 25.x and 26.x
+  emitted `undefined`, which broke handlers typed to take a number under strict templates. It now
+  fires after PDF.js has set the initial view (its `documentinit`, a few milliseconds after
+  `documentloaded`), so a zoom or page you set in the handler, by method or through a bound
+  input, stays. The initial view's `onScaleChange` and `zoomChange` now come before
+  `onDocumentLoad`, as in 20.0.1. A start page set through `[page]` is applied just after it, so a
+  handler that reads the page there still sees 1. `onPagesInit` still follows it directly.
+- **A failed load is visible again.** 20.x showed PDF.js's red error bar; 26.x showed nothing
+  unless `errorOverride` was true. The component's error overlay now appears by default with
+  PDF.js's own message (for example "Missing PDF file."), and the same goes for corrupt files,
+  `FetchError` and `ViewerAssetsError`. The overlay has `role="alert"`, a close button, and
+  follows the dark theme. A password prompt is not an error. The error inputs work as they did in
+  20.x: `errorMessage` alone is appended to PDF.js's message, `errorMessage` with `errorOverride`
+  replaces it (26.7.0 appended it, because `errorAppend` defaults to true), `[errorAppend]="false"`
+  replaces it, and `customErrorTpl` shows without `errorOverride`. With `errorOverride` and
+  `errorMessage` set, `onDocumentError.message` for `FetchError` and `ViewerAssetsError` is your
+  text.
+- **`viewer.html` opened directly**, as in a hand-built "open in new tab" link from the 20.x
+  README, honours the 20.0.1 URL parameters again: `openFile`, `download`, `print`, `find`,
+  `fullScreen` and `viewBookmark` (these can only hide a button), `startDownload`, `startPrint`,
+  `lastpage`, `rotatecw`, `rotateccw`, `cursor`, `scroll`, `spread`, `locale`, `useOnlyCssZoom`,
+  `fileName`, `errorMessage`, `errorOverride` and `errorAppend`, plus a new `errorShow`. Every
+  value is checked against a fixed set (booleans are `true`, `1`, `false` or `0`), `fileName` is
+  reduced to a plain name ending in `.pdf`, and `errorMessage` is capped at 300 characters and
+  written as text. The page shows an error bar when the document fails to load. When a host
+  component configures the viewer, its configuration always wins over these parameters.
+- **`externalWindow` works again.** In 20.x every option travelled in the pop-up's URL; in 26.x
+  nothing reached the pop-up. Inputs, outputs, methods and two-way bindings now reach it through
+  `window.opener`, with the message source, origin and a per-load channel id checked on both
+  sides. Checked in headless Chrome: the six button-hiding inputs, `printOnLoad` (the old "print
+  preview" recipe with `startPrint`), `downloadOnLoad` with `downloadFileName`, `page`, `zoom`
+  (including `"150"`), `showLastPageOnLoad`, rotation, cursor, scroll, spread, page mode,
+  `locale`, `theme`, `setPage()`, `onDocumentLoad`, `onPageChange` and a custom error message in
+  the pop-up. A method called while no window is open (before `refresh()`, after the reader
+  closed it, after the browser blocked it) resolves at once with `success: false` and a reason
+  instead of staying pending. Closing the pop-up settles pending calls, a later `refresh()` opens
+  a working window, and a blocked pop-up no longer makes the next `refresh()` throw. A second
+  viewer that loads into the same named `target` window takes it over, and the first viewer's
+  calls resolve with `success: false`. The loading spinner is no longer written into a named
+  window that already holds a page, `[diagnosticLogs]` reaches the pop-up, and the console
+  warning that said the channel was unavailable is gone. A blob source is revoked when the host
+  component is destroyed. Custom toolbar and sidebar templates, page overlays, the AI panel and
+  other host-side overlays still don't appear in a pop-up.
+
+  With `noopener` or `noreferrer` in `externalWindowOptions` the browser gives your page no handle
+  to the window, so there is no channel. The document opens directly in one tab (no empty extra
+  tab), and the options that fit in the URL apply: the six button switches, page, zoom, rotation,
+  cursor, scroll, spread, page mode, locale, download name, last page, print and download on
+  load, and the error text. The console warns once and `viewerTab` stays `undefined`. Theme and
+  colours, `customCSS`, `showAnnotations`, toolbar and sidebar groups, `chromeless`, layout inputs,
+  `contentProtection`, `externalLinkTarget`, `rememberLastView`, `annotationEditor`, `formData`,
+  `signatureStorage`, later input changes, methods and outputs all need the channel.
+
+**Forms and content protection.**
+
+- **Form data works again.** PDF.js 6.5's `getFieldObjects()` returns a `Map`, which broke it in
+  26.6.0 and 26.7.0. `getFormData()`, `setFormField()`, `[(formData)]` in both directions,
+  `formDataChange`, values bound before the document loads (including fields on later pages, and
+  values bound before the first `pdfSrc`) and `getDocumentAsBlob()` carrying the values all work.
+  Values have the shapes `FormDataMap` describes: a checkbox is `true` or `false`, a radio group is
+  the selected export value or `null`, and parent nodes and push buttons are no longer keys. A
+  dropdown accepts its display text as well as its export value. `setFormField()` with a name the
+  document doesn't have resolves with `success: false`. `[(formData)]` no longer sends the
+  viewer's own report back to it. Two limits: bound values are not written into a different
+  document after `refresh()` or a new `pdfSrc` (on purpose: it may be someone else's form), and a
+  multi-select list box returns an array although the type says string.
+- **Content protection works.** `blockPrint` and `blockDownload` hide their buttons when the
+  viewer loads. `blockDownload` stops every PDF.js save route, `triggerDownload()` and
+  `downloadOnLoad` included (`getDocumentAsBlob()` is not affected). `triggerPrint()` and
+  `triggerDownload()` resolve with `success: false` while blocked. `disableTextSelection`
+  prevents selecting and copying page text. Every flag stays in force after `refresh()` and a new
+  `pdfSrc`. `showPrint`/`showDownload` and `contentProtection` no longer override each other:
+  whichever hides a button wins. Changing `[showToolbar]` or `[showSidebar]` at runtime no longer
+  undoes `chromeless`. It is still client-side deterrence, not DRM.
+
+**Other fixes.**
+
+- **Server-side rendering no longer throws.** 26.7.0 logged `ReferenceError: window is not
+  defined` on every SSR request, because `ngOnDestroy`, `ngOnChanges`, `refresh()` and the load
+  path touched `window` and `document` on the server. Measured on Angular 22.3 (`@angular/ssr`),
+  19.2 and 17.3: no error, and the page hydrates and loads. The server renders the host element
+  and an empty iframe, and the viewer starts in the browser, so a client-only wrapper around it is
+  optional now.
+- **`data:` URL sources load.** The viewer's origin check refused them, and a large one failed with
+  HTTP 431. The component decodes them itself, with no network request, so they work under
+  `connect-src 'self'`. The download name is `document.pdf`.
+- **Writing the page the viewer is already on no longer scrolls to the top of that page.** Feeding
+  `(onPageChange)` back into `[page]` used to do that on every page the reader scrolled into (in
+  our measurement a scroll to 3061 px snapped back to 2670 px; now it stays at 3061). Use
+  `setPage()` to jump to the top of a page.
+- **Invalid navigation fails instead of reporting success.** `setPage()` and `goToPage()` with a
+  page outside the document resolve with `success: false` and "valid pages are 1 to N". So does an
+  unknown named destination, an invalid `setZoom()` value, an unknown scroll, spread, cursor or
+  page mode, and a rotation that isn't a multiple of 90. An unknown cursor no longer switches the
+  viewer to select. `[page]` out of range logs a library warning instead of a PDF.js console error,
+  and `page = null` no longer throws.
+- **`iframeBorder` values are applied.** `0`, `"0"`, `false`, `"false"`, `"none"`, `""`, `null`
+  and `undefined` mean no border; `true`, `1`, `"1"` and `"true"` give the default `1px solid
+  #ccc`; any other string is used as the CSS `border` value, such as `"2px solid #1976d2"`, and an
+  invalid one falls back to the default. Up to 26.7.0 every non-zero value gave the default
+  border. It goes through a style binding, so it works under a CSP that forbids inline styles.
+- **A viewer survives a DOM move** (an `@for` reorder, CDK drag-drop, a portal). The browser
+  re-creates a moved iframe as `about:blank`; the component now notices and reloads the viewer on
+  the same page, zoom and rotation, reusing the blob, so nothing downloads twice. Load events fire
+  again and unsaved edits made in the viewer are lost.
+- **A viewer loaded in a hidden container** (`display: none`, a closed tab, a collapsed panel) gets
+  the right zoom and page when it's shown: we measured a scale of 0.72 before and 1.25 after, the
+  same as a visible load. Extra `onScaleChange` and `onPageChange` events fire at that moment.
+  PDF.js still logs "offsetParent is not set" while the container is hidden.
+- **Event payloads are filled in.** `onOutlineLoaded.items` carries the outline as
+  `DocumentOutlineItem` objects (title, page number where it resolves, children) instead of an
+  always-empty array, and the event arrives slightly later than before. `onBookmarkClick.pageNumber`
+  is set (it was `undefined`). `onFind.phraseSearch` is `true` for ordinary searches, and a
+  multi-term query arrives as one space-joined string.
+- **Missing or broken viewer assets fail with an error** instead of an endless spinner.
+  `onDocumentError` fires with name `ViewerAssetsError`, a message that names the viewer URL that
+  was requested and the usual causes, and a `reason`: `http-error`, `app-index` (a single-page-app
+  fallback answered with your `index.html`; the frame is blanked), `not-viewer`,
+  `engine-not-started`, `wrapper-missing`, `not-ready` or `unreadable`. The spinner stops and
+  queued actions resolve with "Viewer did not start". A page that can't be the viewer fails at
+  once; otherwise the viewer has `viewerReadyTimeout` milliseconds after the frame's load event to
+  report ready, so a slow PDF download never trips it. `.mjs` files served with the wrong MIME
+  type still report `ViewerLoadError` (the name is kept for compatibility), now with the cause.
+- **The component checks that the served assets are its own version**, which addresses
+  [#466](https://github.com/intbot/ng2-pdfjs-viewer/issues/466). The build stamps the package
+  version into the component and into `postmessage-wrapper.js`. When they differ (a stale browser
+  or CDN cache after an upgrade, an old `pdfjs` folder copied by hand) the component logs one
+  `console.error` naming both versions and the fix, and `onViewerAssetsMismatch` emits
+  `{ componentVersion, assetsVersion, message }`. The viewer keeps running. Assets from 26.7.0 or
+  earlier report no version and count as a mismatch (`assetsVersion` is `null`). Production viewer
+  URLs now carry `&v=<version>`, so `viewer.html` itself is never an old cached copy; the scripts
+  it loads are caught by the version check.
+- An empty `pdfSrc` no longer shows a permanent "Loading PDF...". The iframe stays hidden until a
+  source is set, the spinner shows from then until the load succeeds or fails, and
+  `[showSpinner]="false"` still works.
+- `viewerId` is URL-encoded, so a `#` or `&` in it no longer breaks the file parameter.
+- The config-object inputs (`controlVisibility`, `autoActions`, `errorHandling`, `viewerConfig`,
+  `themeConfig`, `groupVisibility`, `layoutConfig`) ignore `null` and `undefined`, such as an
+  `async` pipe before its first value, instead of throwing. Earlier values are kept.
+- `diagnosticLogs` keeps the viewer's own logging on after a reload, and `themeConfig.iframeTitle`
+  is applied.
+- `getActionStatus()` returns `'executing'` while an action is in flight.
+- `downloadFileName="X.PDF"` no longer becomes `X.PDF.pdf`.
+- `showLastPageOnLoad` wins over a page remembered from the last visit.
+- `cspNonce` is no longer sent to the viewer. It has been ignored since 26.5.0.
+
+### Added
+- `pageChange` output (the 1-based page number), so `[(page)]` compiles and follows scrolling.
+  `onPageChange` is unchanged.
+- `showErrorOverlay` input (default `true`). Set it to `false` when your app shows its own message
+  from `onDocumentError`; it also covers `customErrorTpl` and the error bar in an external window.
+- `dismissError()` method. It hides the error overlay (the overlay's close button calls it); the
+  next failed load shows it again.
+- `viewerReadyTimeout` input: milliseconds after the viewer page's load event before the load
+  fails with `ViewerAssetsError`. Default `10000`; `0` turns the check off.
+- `onViewerAssetsMismatch` output with the `ViewerAssetsMismatch` type.
+- `DocumentOutlineItem` type, and `DocumentError.reason`.
+- The deprecated input aliases `nameddest`, `pagemode`, `rotatecw` and `rotateccw`.
+- An `errorShow` URL parameter for `viewer.html` opened directly (`errorShow=false` hides the
+  error bar).
+
+### Changed
+- `onDocumentLoad` is typed `EventEmitter<number>` (was `EventEmitter<void>`) and fires after the
+  initial view is set, after the first `onScaleChange`, `zoomChange` and `onPageChange`.
+- The error overlay shows by default, and `errorMessage` with `errorOverride` replaces PDF.js's
+  message instead of being appended to it.
+- A bare `zoom` number above 25 is a percentage.
+- `BookmarkClick.dest` is typed `string | any[] | null` (was `string | null`). Explicit
+  destinations arrive as the array stored in the PDF.
+- `DocumentOutline.items` is typed `DocumentOutlineItem[]` (was `any[]`).
+- `setPage()`, `goToPage()`, `setZoom()`, `setCursor()`, `setScroll()`, `setSpread()`,
+  `triggerPrint()`, `triggerDownload()` and `setFormField()` resolve with `success: false` when
+  the viewer can't do what was asked (a page out of range, an unknown mode, printing or
+  downloading blocked by `contentProtection`, a field the form doesn't have).
+
+### Upgrading
+- **Failed loads now show an overlay.** If your app already shows its own message from
+  `onDocumentError`, add `[showErrorOverlay]="false"` or your users see both.
+- **`onDocumentLoad` passes the page count and fires a few milliseconds later**, once the initial
+  view is set. A handler that takes no argument keeps working. Code that relied on it coming
+  before the first `onPageChange` or `onScaleChange` sees the reverse order now.
+- **`errorMessage` with `errorOverride`** replaces PDF.js's message, as in 20.x; 26.7.0 appended
+  it. Use `[errorOverride]="false"` if you want your text after PDF.js's.
+- **A `zoom` number above 25 is a percentage.** Scale factors up to 25 (2500%) are read as before.
+  If you converted percentages to scale factors to work around 26.x, that still works.
+- **Cross-origin `pdfSrc` URLs are fetched by your page.** The PDF's server must send CORS
+  headers, a strict CSP needs the PDF's origin in `connect-src`, and the whole file downloads
+  before the first page shows. For page-by-page loading of a large file, serve it from your app's
+  origin with HTTP range support and load it without `httpHeaders` or `withCredentials`.
+- **`BookmarkClick.dest` is wider.** Code that assigns it to a `string | null` needs a
+  `typeof dest === 'string'` check first.
+- **Bound form values stay with their document.** `[(formData)]` values are not written into a
+  different document after `refresh()` or a new `pdfSrc`; set the binding again for the new one.
+- **Methods report failures.** If you check `success` on the results of `setPage()`, `setZoom()`
+  or the mode setters, out-of-range and unknown values now come back as `success: false`.
+
 ## [26.7.0] - 2026-12-15
 
 Bundled PDF.js: **6.5.438** (unchanged).

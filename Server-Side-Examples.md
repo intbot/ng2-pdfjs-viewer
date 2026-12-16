@@ -504,6 +504,8 @@ services.AddCors(options => {
 });
 ```
 
+The same policy lets you pass an endpoint URL on another origin straight to `pdfSrc` instead of fetching a Blob first. Since 26.8.0 the component downloads such a URL itself with `fetch()` from your page; without these headers the load fails with a `FetchError`.
+
 ### Error Handling
 Always implement proper error handling for:
 - File not found (404)
