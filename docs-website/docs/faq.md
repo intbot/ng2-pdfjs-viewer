@@ -6,6 +6,12 @@ import FaqJsonLd from '@site/src/components/FaqJsonLd';
 
 Common questions and answers about ng2-pdfjs-viewer. This FAQ is compiled from recurring GitHub issues and Stack Overflow questions.
 
+## 🔀 Choosing and switching
+
+### How is ng2-pdfjs-viewer different from ng2-pdf-viewer?
+
+They are two different packages with similar names. `ng2-pdf-viewer` renders pages onto a canvas inside your component and leaves the toolbar, search and sidebar to you; `ng2-pdfjs-viewer` embeds the full Mozilla PDF.js viewer, so the toolbar, thumbnails, search, form filling, annotation editor and printing come with it. Since December 2026 both ship PDF.js 6.5.438, so the engine is not what separates them. If you only need pages drawn inside your own UI, `ng2-pdf-viewer` is the smaller choice. If you want the viewer's interface, see [Coming from ng2-pdf-viewer](./migration/from-ng2-pdf-viewer) for the input and event mapping.
+
 ## 🔐 Authentication & CORS
 
 ### How do I handle CORS issues with AWS S3 or external domains?

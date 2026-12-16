@@ -26,6 +26,7 @@
               "src/assets",
               "src/robots.txt",
               "src/sitemap.xml",
+              "src/llms.txt",
               {
                 "glob": "**/*",
                 "input": "node_modules/ng2-pdfjs-viewer/pdfjs",

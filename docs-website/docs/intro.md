@@ -49,5 +49,6 @@ v25 replaced the old mix of events and polling with one event-driven path. Every
 - [Examples](./examples/basic-usage): copy-paste starting points
 - [API reference](./api/component-inputs): every input, output, and method
 - [Migration from v20.x](./migration/overview)
+- [Coming from ng2-pdf-viewer](./migration/from-ng2-pdf-viewer): when this component is the better fit, and the input mapping
 
 Bugs and questions go to [GitHub Issues](https://github.com/intbot/ng2-pdfjs-viewer/issues); design discussion to [GitHub Discussions](https://github.com/intbot/ng2-pdfjs-viewer/discussions).

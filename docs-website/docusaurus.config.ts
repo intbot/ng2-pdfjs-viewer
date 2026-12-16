@@ -21,6 +21,8 @@ const config: Config = {
   // Set the production url of your site here (the deployed docs host).
   // Used for canonical, og:url, og:image and the sitemap.
   url: 'https://angularpdf.com',
+  // Read by the home page's structured data (dateModified)
+  customFields: { buildDate: new Date().toISOString().slice(0, 10) },
   // Set the /<baseUrl>/ pathname under which your site is served
   // For GitHub pages deployment, it is often '/<projectName>/'
   baseUrl: '/',

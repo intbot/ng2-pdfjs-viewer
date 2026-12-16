@@ -10,6 +10,13 @@ describe("demo SEO", () => {
     expect(locs).toEqual(FEATURES.map((f) => `https://demo.angularpdf.com/${f.route}`).sort());
   });
 
+  it("llms.txt links every feature page", () => {
+    const text = readFileSync("src/llms.txt", "utf8"); // vitest runs from playground/
+    for (const f of FEATURES) {
+      expect(text, f.route).toContain(`(https://demo.angularpdf.com/${f.route})`);
+    }
+  });
+
   it("gives every page its own canonical URL", () => {
     expect(pageMeta("/theming").canonical).toBe("https://demo.angularpdf.com/theming");
     expect(pageMeta("/theming?x=1#top").canonical).toBe("https://demo.angularpdf.com/theming");

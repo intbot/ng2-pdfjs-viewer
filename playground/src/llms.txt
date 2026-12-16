@@ -1,0 +1,33 @@
+# ng2-pdfjs-viewer live demo
+
+> Interactive demo of ng2-pdfjs-viewer, the open-source (Apache-2.0) Angular PDF viewer built on
+> Mozilla PDF.js. Each page below changes inputs on a real viewer and shows the matching Angular code.
+> Documentation: https://angularpdf.com/llms.txt
+
+## Pages
+- [Overview](https://demo.angularpdf.com/): The component at a glance and how this explorer is organized.
+- [Quick Start & Embed](https://demo.angularpdf.com/quickstart): Drop the component in, size the container, embed inline or full-page.
+- [PDF Sources](https://demo.angularpdf.com/sources): Load from URL, relative path, Blob, Uint8Array, base64, file upload, or a new tab.
+- [Toolbar & Controls](https://demo.angularpdf.com/toolbar): Toggle individual buttons and whole toolbar/sidebar groups, or go chromeless for an embedded pages-only view.
+- [Navigation & View Modes](https://demo.angularpdf.com/navigation): Drive page, zoom, cursor, scroll, spread, page mode and rotation — all two-way bound.
+- [Theming & Appearance](https://demo.angularpdf.com/theming): Recolor the viewer to your brand: theme, colors, radius, custom CSS, density and positions.
+- [Annotation Editor & eSign](https://demo.angularpdf.com/editor): Highlight, draw, type, stamp and sign — then serialize annotations or download the edited PDF.
+- [Programmatic Search](https://demo.angularpdf.com/search): Run queries from code and get totals, per-page counts and the selection position back as data.
+- [Forms & Data](https://demo.angularpdf.com/forms): Two-way AcroForm binding: fill fields from Angular, read user input back, save the filled PDF.
+- [AI Assistant & Read Aloud](https://demo.angularpdf.com/ai): Chat with the document via your own OpenAI-compatible endpoint, and read it aloud with browser speech.
+- [Content Protection](https://demo.angularpdf.com/protection): Block print/save, disable text selection, and watermark every page (deterrence, not DRM).
+- [Auto Actions](https://demo.angularpdf.com/auto-actions): Auto download/print on load, rotate, jump to the last page, set the download filename.
+- [Loading & Spinners](https://demo.angularpdf.com/loading): Toggle the spinner, swap spinner CSS classes, and provide custom loading templates.
+- [Error Handling](https://demo.angularpdf.com/errors): Override error messages, append context, validate URLs, render custom error UI, and handle password-protected documents.
+- [Localization](https://demo.angularpdf.com/localization): Switch the viewer locale and watch the UI translate.
+- [Events & Console](https://demo.angularpdf.com/events): A live feed of all 19 viewer events with counts and filtering.
+- [Config Objects](https://demo.angularpdf.com/config-objects): The convenience setters: configure the viewer with grouped config objects.
+- [API & Inspector](https://demo.angularpdf.com/api): Call imperative methods and watch a live property inspector of the viewer state.
+- [Signals (zoneless / OnPush)](https://demo.angularpdf.com/signals): Read viewer state as read-only Angular signals — page, zoom, totals, search matches — for zoneless and OnPush apps.
+- [Custom Toolbar & Overlays](https://demo.angularpdf.com/custom-ui): Replace the toolbar with your own Angular template and project templates onto every page.
+- [Power Options](https://demo.angularpdf.com/power): Page organization, true dark pages, session restore, link targets, PDF.js options, auth loading.
+
+## Project
+- [Docs](https://angularpdf.com/docs/intro)
+- [npm](https://www.npmjs.com/package/ng2-pdfjs-viewer)
+- [GitHub](https://github.com/intbot/ng2-pdfjs-viewer)
