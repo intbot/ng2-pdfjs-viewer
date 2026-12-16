@@ -1,0 +1,107 @@
+name: Bug report
+description: Something in ng2-pdfjs-viewer doesn't work the way the docs say it should.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting this. A small reproduction gets a bug fixed fastest: the template, the component code, and how the PDF is loaded.
+
+        Questions about how to do something fit better in [Discussions](https://github.com/intbot/ng2-pdfjs-viewer/discussions). Please don't report security problems here; [SECURITY.md](https://github.com/intbot/ng2-pdfjs-viewer/blob/master/SECURITY.md) describes the private routes.
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you file
+      options:
+        - label: I checked the [troubleshooting guide](https://angularpdf.com/docs/guides/troubleshooting) (blank viewer, 404s, `.mjs` MIME types, CORS, CSP, stale assets).
+          required: true
+        - label: I searched the [existing issues](https://github.com/intbot/ng2-pdfjs-viewer/issues?q=is%3Aissue) for this problem.
+
+  - type: input
+    id: package-version
+    attributes:
+      label: ng2-pdfjs-viewer version
+      description: From your package.json, or run `npm ls ng2-pdfjs-viewer`.
+      placeholder: "26.8.0"
+    validations:
+      required: true
+
+  - type: input
+    id: angular-version
+    attributes:
+      label: Angular version
+      description: The `@angular/core` version that `ng version` reports.
+      placeholder: "22.0.1"
+    validations:
+      required: true
+
+  - type: input
+    id: browser-os
+    attributes:
+      label: Browser and operating system
+      description: With versions. If it happens on one browser only, list the ones you tried.
+      placeholder: "Safari 18.5 on iOS 18.5 (Chrome on Windows 11 works)"
+    validations:
+      required: true
+
+  - type: input
+    id: node-version
+    attributes:
+      label: Node.js version
+      description: Only needed for install and build problems.
+      placeholder: "24.15.0"
+
+  - type: dropdown
+    id: pdf-source
+    attributes:
+      label: How is the PDF loaded?
+      description: What you pass to `pdfSrc`. Pick every case that shows the problem.
+      multiple: true
+      options:
+        - URL on the same origin as the app
+        - URL on another origin (S3, a CDN, an API host)
+        - Blob
+        - Bytes (Uint8Array or ArrayBuffer)
+        - Something else (say what under "What happened")
+    validations:
+      required: true
+
+  - type: textarea
+    id: template
+    attributes:
+      label: Template
+      description: The `<ng2-pdfjs-viewer>` tag with its inputs and outputs, cut down to what still shows the problem.
+      render: html
+    validations:
+      required: true
+
+  - type: textarea
+    id: component
+    attributes:
+      label: Component code
+      description: The TypeScript that sets the inputs, handles the events or calls the methods. Leave out anything unrelated. A StackBlitz or a public repository link works too.
+      render: typescript
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: The steps to reproduce it, and what you saw. Screenshots help with layout and rendering problems.
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+
+  - type: textarea
+    id: console
+    attributes:
+      label: Console errors
+      description: Errors and warnings from the browser console, and any failed requests in the network tab. The viewer runs in an iframe, so pick its context in the console as well as your page's.
+      render: text

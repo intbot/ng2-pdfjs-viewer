@@ -4,30 +4,43 @@
 # intent is unambiguous and survives any host default that blocks them.
 
 User-agent: *
+# Content Signals Policy (contentsignals.org): yes to search indexing, AI input and AI training.
+Content-Signal: ai-train=yes, search=yes, ai-input=yes
 Allow: /
 
 # Search + AI assistants (explicit allow)
 User-agent: Googlebot
+Content-Signal: ai-train=yes, search=yes, ai-input=yes
 Allow: /
 User-agent: Bingbot
+Content-Signal: ai-train=yes, search=yes, ai-input=yes
 Allow: /
 User-agent: GPTBot
+Content-Signal: ai-train=yes, search=yes, ai-input=yes
 Allow: /
 User-agent: OAI-SearchBot
+Content-Signal: ai-train=yes, search=yes, ai-input=yes
 Allow: /
 User-agent: ChatGPT-User
+Content-Signal: ai-train=yes, search=yes, ai-input=yes
 Allow: /
 User-agent: ClaudeBot
+Content-Signal: ai-train=yes, search=yes, ai-input=yes
 Allow: /
 User-agent: Claude-Web
+Content-Signal: ai-train=yes, search=yes, ai-input=yes
 Allow: /
 User-agent: anthropic-ai
+Content-Signal: ai-train=yes, search=yes, ai-input=yes
 Allow: /
 User-agent: PerplexityBot
+Content-Signal: ai-train=yes, search=yes, ai-input=yes
 Allow: /
 User-agent: Google-Extended
+Content-Signal: ai-train=yes, search=yes, ai-input=yes
 Allow: /
 User-agent: CCBot
+Content-Signal: ai-train=yes, search=yes, ai-input=yes
 Allow: /
 
 Sitemap: https://angularpdf.com/sitemap.xml

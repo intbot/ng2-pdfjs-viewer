@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Questions and ideas (GitHub Discussions)
+    url: https://github.com/intbot/ng2-pdfjs-viewer/discussions
+    about: Ask how to do something, talk through an idea before filing it, or share what you built with it.
+  - name: Documentation
+    url: https://angularpdf.com/docs/intro
+    about: Guides, troubleshooting, migration notes and the full API reference.

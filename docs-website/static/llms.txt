@@ -7,6 +7,7 @@
 
 ## Start here
 - [Full documentation as one text file](https://angularpdf.com/llms-full.txt): every docs page, for agents that want it all.
+- [Choosing an Angular PDF viewer](https://angularpdf.com/docs/guides/choosing-an-angular-pdf-viewer): ng2-pdfjs-viewer, ngx-extended-pdf-viewer, ng2-pdf-viewer, EmbedPDF, pdfjs-dist and commercial SDKs compared on licence, engine, Angular range and npm downloads (checked 16 Dec 2026), with when each one is the better choice.
 - [Display a PDF in Angular](https://angularpdf.com/docs/guides/display-pdf-in-angular): the shortest working setup, from a URL (another origin needs CORS headers), a Blob or bytes from an API.
 - [Angular 22 tutorial](https://angularpdf.com/docs/guides/angular-22-standalone-signals): a new standalone app with `ng add`, signals and Promise-returning methods.
 - [Several viewers on one page](https://angularpdf.com/docs/guides/multiple-viewers): `viewerId`, side-by-side layouts, lifecycle.
@@ -35,6 +36,7 @@
 ## Upgrading and migrating
 - [Upgrading from 20.x or older](https://angularpdf.com/docs/migration/overview): the PDF.js 2.2 to 6.5 jump, renamed inputs, Angular versions per release.
 - [From ng2-pdf-viewer](https://angularpdf.com/docs/migration/from-ng2-pdf-viewer): input and event mapping, and when to stay.
+- [From ngx-extended-pdf-viewer](https://angularpdf.com/docs/migration/from-ngx-extended-pdf-viewer): when to move and when to stay, the assets swap, input, output and service-method mapping checked against 32.1.4's typings, what you give up, and behavior to test.
 - [From a fork such as @kariudo/ng2-pdfjs-viewer](https://angularpdf.com/docs/migration/from-forks): how to move back to this package.
 
 ## Reference

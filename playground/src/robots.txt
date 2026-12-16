@@ -1,4 +1,6 @@
 User-agent: *
+# Content Signals Policy (contentsignals.org): yes to search indexing, AI input and AI training.
+Content-Signal: ai-train=yes, search=yes, ai-input=yes
 Allow: /
 
 Sitemap: https://demo.angularpdf.com/sitemap.xml
