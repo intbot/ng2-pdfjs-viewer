@@ -73,10 +73,9 @@
     "open-source"
   ],
   "license": "Apache-2.0",
-  "readme": "README.md",
   "scripts": {
     "clean": "shx rm -rf ./dist",
-    "build": "npm run clean && ng-packagr -p ng-package.json && node scripts/strip-unused-tslib.mjs && node scripts/stamp-version.mjs && npm run copy-readme && npm run sbom && npm run remove-source-maps && npm run polyfill-pdfjs && npm run minify-pdfjs && npm run minify-css",
+    "build": "npm run clean && ng-packagr -p ng-package.json && node scripts/strip-unused-tslib.mjs && node scripts/stamp-version.mjs && npm run copy-readme && npm run sbom && npm run remove-source-maps && npm run polyfill-pdfjs && npm run minify-pdfjs && node scripts/restore-license-headers.mjs && npm run minify-css",
     "copy-readme": "shx cp ../README.md dist/README.md",
     "sbom": "node scripts/sbom.mjs",
     "remove-source-maps": "shx rm -f dist/pdfjs/build/*.map dist/pdfjs/web/*.map dist/fesm2022/*.map && node -e \"const fs=require('fs'),p='dist/fesm2022/ng2-pdfjs-viewer.mjs';fs.writeFileSync(p,fs.readFileSync(p,'utf8').replace(/\\/\\/# sourceMappingURL=\\S+\\s*$/,''))\"",

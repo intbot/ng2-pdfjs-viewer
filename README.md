@@ -6,6 +6,8 @@
 
 **A complete PDF experience in one Angular component — view, annotate, sign, fill forms, search, and read aloud, powered by Mozilla PDF.js.**
 
+Free and open source under Apache-2.0 · Angular 16 to 22 · Mozilla PDF.js 6.5.438 · no runtime dependencies
+
 [![total downloads](https://img.shields.io/endpoint?url=https%3A%2F%2Fangularpdf.com%2Fapi%2Fdownloads&style=flat-square)](https://www.npmjs.com/package/ng2-pdfjs-viewer)
 [![npm version](https://img.shields.io/npm/v/ng2-pdfjs-viewer?style=flat-square&logo=npm&color=2563eb)](https://www.npmjs.com/package/ng2-pdfjs-viewer)
 [![downloads / month](https://img.shields.io/npm/dm/ng2-pdfjs-viewer?style=flat-square&color=f97316)](https://www.npmjs.com/package/ng2-pdfjs-viewer)
